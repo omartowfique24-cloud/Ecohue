@@ -2,77 +2,70 @@
   "entities": {
     "Product": {
       "title": "Product",
-      "description": "A clothing or electronics product controlled exclusively by the Ecohue store admin, supporting partner marketplaces like Amazon, Daraz, and Alibaba.",
+      "description": "A dropship or affiliate product listed by the Ecohue admin from Daraz, Amazon, Alibaba, or other suppliers.",
       "type": "object",
       "properties": {
         "name": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 120,
-          "description": "Product display name in Bengali or English."
+          "maxLength": 120
         },
         "category": {
           "type": "string",
-          "enum": ["clothing", "electronics"],
-          "description": "Catalog category key."
+          "enum": ["clothing", "electronics"]
+        },
+        "saleMode": {
+          "type": "string",
+          "enum": ["dropship", "affiliate"],
+          "description": "dropship = buyer checks out on Ecohue; affiliate = buyer goes to admin affiliate link."
         },
         "price": {
           "type": "number",
-          "description": "Unit price in Bangladeshi Taka (BDT), editable only by admin."
+          "description": "Selling price in BDT (admin-only control)."
         },
         "description": {
           "type": "string",
-          "maxLength": 600,
-          "description": "Concise product details and material specs."
+          "maxLength": 600
         },
         "variants": {
-          "type": "array",
-          "description": "Bounded list (1-10) of sizes or color options."
+          "type": "array"
         },
         "imageUrl": {
           "type": "string",
-          "maxLength": 500,
-          "description": "Relative asset path or HTTP/HTTPS image URL."
+          "maxLength": 500
         },
         "iconKey": {
           "type": "string",
-          "maxLength": 40,
-          "description": "Fallback SVG icon identifier when imageUrl is empty or fails to load."
+          "maxLength": 40
         },
         "sourcePlatform": {
           "type": "string",
-          "enum": ["ecohue", "amazon", "daraz", "alibaba", "other"],
-          "description": "Origin marketplace of the product."
+          "enum": ["ecohue", "amazon", "daraz", "alibaba", "other"]
         },
         "sourceUrl": {
           "type": "string",
           "maxLength": 500,
-          "description": "Optional external HTTP/HTTPS link to the original Amazon, Daraz, or Alibaba listing."
+          "description": "Supplier or affiliate tracking URL."
         },
         "brandName": {
           "type": "string",
-          "maxLength": 80,
-          "description": "Optional brand or manufacturer name."
+          "maxLength": 80
         },
         "inStock": {
-          "type": "boolean",
-          "description": "Current inventory availability."
+          "type": "boolean"
         },
         "ownerId": {
           "type": "string",
           "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "UID of the admin who created the product."
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time",
-          "description": "Server creation timestamp."
+          "format": "date-time"
         },
         "updatedAt": {
           "type": "string",
-          "format": "date-time",
-          "description": "Server last-updated timestamp."
+          "format": "date-time"
         }
       },
       "required": [
@@ -88,6 +81,32 @@
         "updatedAt"
       ]
     },
+    "ProductMeta": {
+      "title": "ProductMeta",
+      "description": "Private admin-only dropship supplier cost and fulfillment notes (never visible to customers).",
+      "type": "object",
+      "properties": {
+        "costPrice": {
+          "type": "number",
+          "description": "Supplier purchase cost in BDT."
+        },
+        "supplierNote": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Private supplier or commission notes."
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["costPrice", "supplierNote", "updatedBy", "updatedAt"]
+    },
     "StoreSettings": {
       "title": "StoreSettings",
       "description": "Publicly readable Ecohue store branding, logo URL, WhatsApp number, and delivery charges.",
@@ -96,44 +115,36 @@
         "storeName": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 80,
-          "description": "Store display title."
+          "maxLength": 80
         },
         "storeTagline": {
           "type": "string",
-          "maxLength": 180,
-          "description": "Short subtitle shown in hero and footer."
+          "maxLength": 180
         },
         "logoUrl": {
           "type": "string",
-          "maxLength": 500,
-          "description": "Logo URL used in the app header, footer, and metadata."
+          "maxLength": 500
         },
         "whatsappNumber": {
           "type": "string",
           "minLength": 6,
           "maxLength": 20,
-          "pattern": "^[0-9]+$",
-          "description": "WhatsApp order destination digits including country code."
+          "pattern": "^[0-9]+$"
         },
         "deliveryInsideDhaka": {
-          "type": "number",
-          "description": "Delivery charge inside Dhaka in BDT."
+          "type": "number"
         },
         "deliveryOutsideDhaka": {
-          "type": "number",
-          "description": "Delivery charge outside Dhaka in BDT."
+          "type": "number"
         },
         "updatedBy": {
           "type": "string",
           "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "UID of admin who updated settings."
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "updatedAt": {
           "type": "string",
-          "format": "date-time",
-          "description": "Server update timestamp."
+          "format": "date-time"
         }
       },
       "required": [
@@ -149,7 +160,7 @@
     },
     "Order": {
       "title": "Order",
-      "description": "Customer order record containing private delivery PII. Created by verified signed-in buyers.",
+      "description": "Customer dropship order record containing private delivery PII.",
       "type": "object",
       "properties": {
         "customerName": {
@@ -247,7 +258,11 @@
   "firestore": {
     "/products/{productId}": {
       "schema": { "$ref": "#/entities/Product" },
-      "description": "Publicly readable Ecohue product catalog; ADMIN-ONLY creates, updates (including prices), and deletes."
+      "description": "Publicly readable catalog supporting dropship and affiliate sale modes; ADMIN-ONLY writes."
+    },
+    "/productMeta/{productId}": {
+      "schema": { "$ref": "#/entities/ProductMeta" },
+      "description": "Private admin-only dropship supplier cost and profit/commission notes."
     },
     "/storeSettings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
@@ -255,7 +270,7 @@
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
-      "description": "Private customer order records containing PII; created by verified signed-in buyers, readable by owner and admin."
+      "description": "Private customer order records containing PII; created by verified signed-in buyers."
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },

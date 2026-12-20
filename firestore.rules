@@ -58,12 +58,13 @@ service cloud.firestore {
           'variants', 'imageUrl', 'inStock', 'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'name', 'category', 'price', 'description',
+          'name', 'category', 'saleMode', 'price', 'description',
           'variants', 'imageUrl', 'iconKey', 'sourcePlatform', 'sourceUrl', 'brandName',
           'inStock', 'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
         data.category in ['clothing', 'electronics'] &&
+        (!('saleMode' in data) || (data.saleMode in ['dropship', 'affiliate'])) &&
         data.price is number && data.price >= 0 && data.price <= 10000000 &&
         data.description is string && data.description.size() <= 600 &&
         data.variants is list && data.variants.size() >= 1 && data.variants.size() <= 10 &&
@@ -76,6 +77,15 @@ service cloud.firestore {
         data.inStock is bool &&
         data.ownerId is string && isValidId(data.ownerId) &&
         data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProductMeta(data) {
+      return data.keys().hasAll(['costPrice', 'supplierNote', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['costPrice', 'supplierNote', 'updatedBy', 'updatedAt']) &&
+        data.costPrice is number && data.costPrice >= 0 && data.costPrice <= 10000000 &&
+        data.supplierNote is string && data.supplierNote.size() <= 400 &&
+        data.updatedBy is string && isValidId(data.updatedBy) &&
         data.updatedAt is timestamp;
     }
 
@@ -157,9 +167,31 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'name', 'category', 'price', 'description',
+          'name', 'category', 'saleMode', 'price', 'description',
           'variants', 'imageUrl', 'iconKey', 'sourcePlatform', 'sourceUrl', 'brandName',
           'inStock', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    // --- Private Admin-Only Dropship Cost & Margin Meta ---
+    match /productMeta/{productId} {
+      allow get, list: if isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidId(productId) &&
+        isValidProductMeta(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(productId) &&
+        isValidProductMeta(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'costPrice', 'supplierNote', 'updatedBy', 'updatedAt'
         ]);
 
       allow delete: if isAdmin() && isValidId(productId);

@@ -52,6 +52,7 @@ import type {
   CategoryFilter,
   IconKey,
   Product,
+  SaleMode,
   SourceFilter,
   SourcePlatform,
   StoreSettings,
@@ -166,6 +167,7 @@ function StorefrontApp() {
           id: d.id,
           name: String(data.name || ''),
           category: data.category === 'electronics' ? 'electronics' : 'clothing',
+          saleMode: data.saleMode === 'affiliate' ? 'affiliate' : 'dropship' as SaleMode,
           price: Number(data.price || 0),
           description: String(data.description || ''),
           variants: Array.isArray(data.variants)
@@ -579,6 +581,7 @@ function StorefrontApp() {
         onSignIn={() => void handleSignIn()}
         onSignOut={() => void handleSignOut()}
         editingProduct={editingProduct}
+        allProducts={displayedCatalog}
         cloudProductCount={cloudProducts.length}
         settings={settings}
         onProductsChanged={() => void fetchProducts()}

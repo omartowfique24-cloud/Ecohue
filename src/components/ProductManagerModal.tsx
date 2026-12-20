@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   limit,
   orderBy,
@@ -13,6 +14,7 @@ import {
   where,
 } from 'firebase/firestore';
 import {
+  ExternalLink,
   Globe,
   LogOut,
   Package,
@@ -38,6 +40,7 @@ import {
   isValidExternalUrl,
   isValidUrlOrPath,
   LIMITS,
+  platformLabel,
   SOURCE_PLATFORMS,
   statusLabelBn,
   WHATSAPP_PATTERN,
@@ -46,6 +49,7 @@ import {
   type OrderStatus,
   type Product,
   type ProductCategory,
+  type SaleMode,
   type SourcePlatform,
   type StoreSettings,
 } from '../lib/types';
@@ -62,6 +66,7 @@ interface ProductManagerModalProps {
   onSignIn: () => void;
   onSignOut: () => void;
   editingProduct: Product | null;
+  allProducts: Product[];
   cloudProductCount: number;
   settings: StoreSettings;
   onProductsChanged: () => void;
@@ -87,6 +92,7 @@ export function ProductManagerModal({
   onSignIn,
   onSignOut,
   editingProduct,
+  allProducts,
   cloudProductCount,
   settings,
   onProductsChanged,
@@ -101,12 +107,15 @@ export function ProductManagerModal({
   // Product form state (Admin only)
   const [name, setName] = useState('');
   const [category, setCategory] = useState<ProductCategory>('clothing');
+  const [saleMode, setSaleMode] = useState<SaleMode>('dropship');
   const [price, setPrice] = useState('');
+  const [costPrice, setCostPrice] = useState('');
+  const [supplierNote, setSupplierNote] = useState('');
   const [description, setDescription] = useState('');
   const [variantsInput, setVariantsInput] = useState('M, L, XL');
   const [imageUrl, setImageUrl] = useState('');
   const [iconKey, setIconKey] = useState<IconKey>('tshirt');
-  const [sourcePlatform, setSourcePlatform] = useState<SourcePlatform>('ecohue');
+  const [sourcePlatform, setSourcePlatform] = useState<SourcePlatform>('daraz');
   const [sourceUrl, setSourceUrl] = useState('');
   const [brandName, setBrandName] = useState('');
   const [inStock, setInStock] = useState(true);
@@ -143,26 +152,48 @@ export function ProductManagerModal({
       setActiveTab('product');
       setName(editingProduct.name);
       setCategory(editingProduct.category);
+      setSaleMode(editingProduct.saleMode || 'dropship');
       setPrice(String(editingProduct.price));
       setDescription(editingProduct.description);
       setVariantsInput(editingProduct.variants.join(', '));
       setImageUrl(editingProduct.imageUrl);
       setIconKey(editingProduct.iconKey || 'tshirt');
-      setSourcePlatform(editingProduct.sourcePlatform || 'ecohue');
+      setSourcePlatform(editingProduct.sourcePlatform || 'daraz');
       setSourceUrl(editingProduct.sourceUrl || '');
       setBrandName(editingProduct.brandName || '');
       setInStock(editingProduct.inStock);
+      setCostPrice('');
+      setSupplierNote('');
       setProductError('');
+
+      if (!editingProduct.isStarterPreview) {
+        void getDoc(doc(db, 'productMeta', editingProduct.id))
+          .then((snap) => {
+            if (snap.exists()) {
+              const meta = snap.data();
+              setCostPrice(
+                meta.costPrice !== undefined ? String(meta.costPrice) : ''
+              );
+              setSupplierNote(String(meta.supplierNote || ''));
+            }
+          })
+          .catch(() => {
+            // Ignore missing meta document
+          });
+      }
     } else {
       setActiveTab(initialTab);
       setName('');
       setCategory('clothing');
+      setSaleMode('dropship');
       setPrice('');
+      setCostPrice('');
+      setSupplierNote('');
       setDescription('');
       setVariantsInput('M, L, XL');
       setImageUrl('');
       setIconKey('tshirt');
-      setSourcePlatform('ecohue');
+      setSourcePlatform('daraz');
       setSourceUrl('');
       setBrandName('');
       setInStock(true);
@@ -234,6 +265,16 @@ export function ProductManagerModal({
 
   if (!open) return null;
 
+  const sellingPriceNum = Number(price);
+  const costPriceNum = Number(costPrice);
+  const estimatedProfit =
+    Number.isFinite(sellingPriceNum) &&
+    Number.isFinite(costPriceNum) &&
+    price.trim() !== '' &&
+    costPrice.trim() !== ''
+      ? Math.round(sellingPriceNum - costPriceNum)
+      : null;
+
   const handleSourceUrlChange = (value: string) => {
     setSourceUrl(value);
     const trimmed = value.trim();
@@ -254,6 +295,8 @@ export function ProductManagerModal({
 
     const cleanName = name.trim().slice(0, LIMITS.PRODUCT_NAME_MAX);
     const parsedPrice = Number(price);
+    const parsedCost = costPrice.trim() === '' ? 0 : Number(costPrice);
+    const cleanNote = supplierNote.trim().slice(0, 400);
     const cleanDesc = description.trim().slice(0, LIMITS.PRODUCT_DESC_MAX);
     const cleanImageUrl = imageUrl.trim();
     const cleanSourceUrl = sourceUrl.trim();
@@ -273,7 +316,15 @@ export function ProductManagerModal({
       parsedPrice < 0 ||
       parsedPrice > LIMITS.PRODUCT_PRICE_MAX
     ) {
-      setProductError('সঠিক দাম (সংখ্যা) লিখুন।');
+      setProductError('সঠিক বিক্রয়মূল্য লিখুন।');
+      return;
+    }
+    if (
+      !Number.isFinite(parsedCost) ||
+      parsedCost < 0 ||
+      parsedCost > LIMITS.PRODUCT_PRICE_MAX
+    ) {
+      setProductError('সঠিক সাপ্লায়ার কেনা দাম লিখুন।');
       return;
     }
     if (parsedVariants.length === 0) {
@@ -290,17 +341,29 @@ export function ProductManagerModal({
     }
     if (!isValidExternalUrl(cleanSourceUrl)) {
       setProductError(
-        'Amazon/Daraz/Alibaba লিংকটি অবশ্যই https:// অথবা http:// দিয়ে শুরু হতে হবে।'
+        'সাপ্লায়ার / অ্যাফিলিয়েট লিংকটি অবশ্যই https:// অথবা http:// দিয়ে শুরু হতে হবে।'
+      );
+      return;
+    }
+    if (saleMode === 'affiliate' && !cleanSourceUrl) {
+      setProductError(
+        'অ্যাফিলিয়েট মোডে অবশ্যই আপনার অ্যাফিলিয়েট ট্র্যাকিং লিংক (URL) দিন।'
       );
       return;
     }
 
     setSavingProduct(true);
     try {
+      const targetId =
+        editingProduct && !editingProduct.isStarterPreview
+          ? editingProduct.id
+          : `prod_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
       if (editingProduct && !editingProduct.isStarterPreview) {
-        await updateDoc(doc(db, 'products', editingProduct.id), {
+        await updateDoc(doc(db, 'products', targetId), {
           name: cleanName,
           category,
+          saleMode,
           price: Math.round(parsedPrice),
           description: cleanDesc,
           variants: parsedVariants,
@@ -312,12 +375,11 @@ export function ProductManagerModal({
           inStock,
           updatedAt: serverTimestamp(),
         });
-        onToast('পণ্য ও দাম সফলভাবে আপডেট হয়েছে!');
       } else {
-        const newId = `prod_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-        await setDoc(doc(db, 'products', newId), {
+        await setDoc(doc(db, 'products', targetId), {
           name: cleanName,
           category,
+          saleMode,
           price: Math.round(parsedPrice),
           description: cleanDesc,
           variants: parsedVariants,
@@ -331,8 +393,21 @@ export function ProductManagerModal({
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
-        onToast('নতুন পণ্য সফলভাবে যোগ হয়েছে!');
       }
+
+      // Store private supplier cost & notes strictly in admin-only /productMeta
+      await setDoc(doc(db, 'productMeta', targetId), {
+        costPrice: Math.round(parsedCost),
+        supplierNote: cleanNote,
+        updatedBy: user.uid,
+        updatedAt: serverTimestamp(),
+      });
+
+      onToast(
+        editingProduct && !editingProduct.isStarterPreview
+          ? 'পণ্য ও লাভের হিসাব আপডেট হয়েছে!'
+          : 'নতুন পণ্য সফলভাবে যোগ হয়েছে!'
+      );
       onProductsChanged();
       onClose();
     } catch (err) {
@@ -358,6 +433,7 @@ export function ProductManagerModal({
           return setDoc(doc(db, 'products', id), {
             name: item.name,
             category: item.category,
+            saleMode: 'dropship',
             price: item.price,
             description: item.description,
             variants: item.variants,
@@ -365,7 +441,7 @@ export function ProductManagerModal({
             iconKey: item.iconKey || 'tshirt',
             sourcePlatform: item.sourcePlatform || 'ecohue',
             sourceUrl: item.sourceUrl || '',
-            brandName: item.brandName || 'Ecohue',
+            brandName: item.brandName || '',
             inStock: item.inStock,
             ownerId: user.uid,
             createdAt: serverTimestamp(),
@@ -477,6 +553,16 @@ export function ProductManagerModal({
     }
   };
 
+  // Match supplier URLs for admin fulfillment inside each order card
+  const findOrderSuppliers = (itemsSummary: string): Product[] => {
+    return allProducts.filter(
+      (p) =>
+        p.sourceUrl &&
+        isValidExternalUrl(p.sourceUrl) &&
+        itemsSummary.includes(p.name)
+    );
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
@@ -503,7 +589,7 @@ export function ProductManagerModal({
               <h2 className="text-lg font-bold text-slate-900 truncate">
                 {isAdmin
                   ? editingProduct
-                    ? 'পণ্য ও দাম সম্পাদনা (অ্যাডমিন)'
+                    ? 'পণ্য ও লাভ সম্পাদনা (অ্যাডমিন)'
                     : 'অ্যাডমিন প্যানেল'
                   : 'আমার অর্ডারসমূহ'}
               </h2>
@@ -566,7 +652,6 @@ export function ProductManagerModal({
           </div>
         ) : (
           <>
-            {/* Navigation Tabs — strictly admin-only product & settings tabs */}
             {isAdmin && (
               <div className="px-5 pt-3 border-b border-slate-200 flex items-center gap-2 overflow-x-auto bg-slate-50/70">
                 <button
@@ -616,10 +701,10 @@ export function ProductManagerModal({
                     <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
                         <h4 className="text-sm font-bold text-emerald-900">
-                          প্রস্তুত ৮টি স্টার্টার পণ্য ক্লাউডে যোগ করবেন?
+                          প্রস্তুত নমুনা পণ্য ক্লাউডে যোগ করবেন?
                         </h4>
                         <p className="text-xs text-emerald-800/80 mt-0.5">
-                          এক ক্লিকেই নমুনা পণ্যগুলো আপনার ডাটাবেসে সেভ হবে — পরে দাম ও তথ্য পরিবর্তন করতে পারবেন।
+                          এক ক্লিকেই নমুনা পণ্যগুলো সেভ হবে; পরে আপনার Daraz/Amazon/Alibaba লিংক ও দাম বসিয়ে দিন।
                         </p>
                       </div>
                       <button
@@ -642,27 +727,63 @@ export function ProductManagerModal({
                     </p>
                   )}
 
-                  {/* Partner Marketplace URL auto-detection (Amazon / Daraz / Alibaba) */}
+                  {/* Sale mode switch: Dropship vs Affiliate */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setSaleMode('dropship')}
+                      className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                        saleMode === 'dropship'
+                          ? 'bg-emerald-50 border-emerald-600 text-emerald-950'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <p className="text-sm font-bold">ড্রপশিপ মোড</p>
+                      <p className="text-[11px] text-slate-600 mt-0.5">
+                        ক্রেতা Ecohue থেকে অর্ডার করবে; আপনি সাপ্লায়ার থেকে পাঠাবেন।
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSaleMode('affiliate')}
+                      className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+                        saleMode === 'affiliate'
+                          ? 'bg-emerald-50 border-emerald-600 text-emerald-950'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <p className="text-sm font-bold">অ্যাফিলিয়েট মোড</p>
+                      <p className="text-[11px] text-slate-600 mt-0.5">
+                        “এখনই কিনুন” চাপলে সরাসরি আপনার অ্যাফিলিয়েট লিংকে যাবে।
+                      </p>
+                    </button>
+                  </div>
+
+                  {/* Supplier / Affiliate Link Box */}
                   <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
                     <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
                       <Globe className="w-4 h-4 text-emerald-600" />
-                      <span>Amazon, Daraz বা Alibaba পণ্য যুক্ত করুন</span>
+                      <span>
+                        {saleMode === 'affiliate'
+                          ? 'অ্যাফিলিয়েট ট্র্যাকিং লিংক (Daraz / Amazon / Alibaba)'
+                          : 'সাপ্লায়ার পণ্যের লিংক (Daraz / Amazon / Alibaba)'}
+                      </span>
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        মূল পণ্যের লিংক (URL) — ঐচ্ছিক
+                        {saleMode === 'affiliate'
+                          ? 'আপনার অ্যাফিলিয়েট লিংক (URL) *'
+                          : 'সাপ্লায়ার লিংক (URL — শুধু আপনি অর্ডার করার সময় দেখবেন)'}
                       </label>
                       <input
                         type="url"
+                        required={saleMode === 'affiliate'}
                         maxLength={LIMITS.URL_MAX}
                         value={sourceUrl}
                         onChange={(e) => handleSourceUrlChange(e.target.value)}
-                        placeholder="https://www.amazon.com/... বা https://www.daraz.com.bd/... বা alibaba.com/..."
+                        placeholder="https://www.daraz.com.bd/... বা amazon.com/... বা alibaba.com/..."
                         className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
                       />
-                      <p className="text-[11px] text-slate-500 mt-1">
-                        লিংক পেস্ট করলে মার্কেটপ্লেস (Amazon / Daraz / Alibaba) স্বয়ংক্রিয়ভাবে সিলেক্ট হবে; বিক্রয়মূল্য আপনি নিজে নির্ধারণ করবেন।
-                      </p>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -700,6 +821,7 @@ export function ProductManagerModal({
                     </div>
                   </div>
 
+                  {/* Name, Category, Pricing & Private Profit Margin */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -711,8 +833,8 @@ export function ProductManagerModal({
                         maxLength={LIMITS.PRODUCT_NAME_MAX}
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder="যেমন: প্রিমিয়াম লিনেন শার্ট"
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
+                        placeholder="যেমন: ওয়্যারলেস ব্লুটুথ ইয়ারবাডস"
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                       />
                     </div>
 
@@ -725,7 +847,7 @@ export function ProductManagerModal({
                         onChange={(e) =>
                           setCategory(e.target.value as ProductCategory)
                         }
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                       >
                         <option value="clothing">পোশাক (Clothing)</option>
                         <option value="electronics">ইলেকট্রনিক্স (Electronics)</option>
@@ -734,7 +856,7 @@ export function ProductManagerModal({
 
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        বিক্রয়মূল্য (টাকা ৳) — শুধু আপনি নিয়ন্ত্রণ করবেন *
+                        বিক্রয়মূল্য (টাকা ৳) *
                       </label>
                       <input
                         type="number"
@@ -743,9 +865,35 @@ export function ProductManagerModal({
                         max={LIMITS.PRODUCT_PRICE_MAX}
                         value={price}
                         onChange={(e) => setPrice(e.target.value)}
-                        placeholder="যেমন: 950"
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
+                        placeholder="ক্রেতা যা দেখবে (যেমন: 1450)"
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
                       />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        কেনা দাম (৳ — গোপন, শুধু আপনি দেখবেন)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={LIMITS.PRODUCT_PRICE_MAX}
+                        value={costPrice}
+                        onChange={(e) => setCostPrice(e.target.value)}
+                        placeholder="সাপ্লায়ার খরচ (যেমন: 1100)"
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
+                      />
+                      {estimatedProfit !== null && (
+                        <p
+                          className={`text-[11px] font-semibold mt-1 tabular-nums ${
+                            estimatedProfit >= 0
+                              ? 'text-emerald-700'
+                              : 'text-red-600'
+                          }`}
+                        >
+                          প্রতি পিসে সম্ভাব্য লাভ: {formatBDT(estimatedProfit)}
+                        </p>
+                      )}
                     </div>
 
                     <div>
@@ -758,7 +906,21 @@ export function ProductManagerModal({
                         value={variantsInput}
                         onChange={(e) => setVariantsInput(e.target.value)}
                         placeholder="M, L, XL অথবা Black, White"
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        গোপন সাপ্লায়ার / কমিশন নোট
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={400}
+                        value={supplierNote}
+                        onChange={(e) => setSupplierNote(e.target.value)}
+                        placeholder="যেমন: Daraz সেলার, ৮% কমিশন"
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                       />
                     </div>
                   </div>
@@ -772,8 +934,8 @@ export function ProductManagerModal({
                       maxLength={LIMITS.PRODUCT_DESC_MAX}
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
-                      placeholder="ফ্যাব্রিক, ফিটিং, ব্যাটারি ব্যাকআপ বা গুরুত্বপূর্ণ তথ্য লিখুন..."
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
+                      placeholder="পণ্যের ফিচার, কোয়ালিটি বা ডেলিভারি সময় লিখুন..."
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                     />
                   </div>
 
@@ -789,67 +951,48 @@ export function ProductManagerModal({
                           value={imageUrl}
                           onChange={(e) => setImageUrl(e.target.value)}
                           placeholder="https://... অথবা নিচের গ্যালারি থেকে বেছে নিন"
-                          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
+                          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                         />
                       </div>
 
-                      <div>
-                        <p className="text-xs font-semibold text-slate-600 mb-1.5">
-                          স্টুডিও গ্যালারি থেকে দ্রুত ছবি নির্বাচন করুন:
-                        </p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {STUDIO_PHOTO_GALLERY.map((opt) => (
-                            <button
-                              key={opt.url}
-                              type="button"
-                              onClick={() => setImageUrl(opt.url)}
-                              className={`px-2.5 py-1 text-xs rounded-md border transition-colors cursor-pointer ${
-                                imageUrl === opt.url
-                                  ? 'bg-emerald-50 border-emerald-600 text-emerald-800 font-semibold'
-                                  : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          ))}
-                          {imageUrl && (
-                            <button
-                              type="button"
-                              onClick={() => setImageUrl('')}
-                              className="px-2.5 py-1 text-xs rounded-md border border-slate-200 text-slate-500 hover:text-red-600 cursor-pointer"
-                            >
-                              ছবি সরান
-                            </button>
-                          )}
-                        </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {STUDIO_PHOTO_GALLERY.map((opt) => (
+                          <button
+                            key={opt.url}
+                            type="button"
+                            onClick={() => setImageUrl(opt.url)}
+                            className={`px-2.5 py-1 text-xs rounded-md border transition-colors cursor-pointer ${
+                              imageUrl === opt.url
+                                ? 'bg-emerald-50 border-emerald-600 text-emerald-800 font-semibold'
+                                : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-4 pt-1">
-                        <div>
-                          <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            ফলব্যাক আইকন
-                          </label>
-                          <select
-                            value={iconKey}
-                            onChange={(e) => setIconKey(e.target.value as IconKey)}
-                            className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                          >
-                            {ICON_KEY_OPTIONS.map((opt) => (
-                              <option key={opt.key} value={opt.key}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+                        <select
+                          value={iconKey}
+                          onChange={(e) => setIconKey(e.target.value as IconKey)}
+                          className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                        >
+                          {ICON_KEY_OPTIONS.map((opt) => (
+                            <option key={opt.key} value={opt.key}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
 
-                        <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700 mt-4 cursor-pointer">
+                        <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={inStock}
                             onChange={(e) => setInStock(e.target.checked)}
                             className="w-4 h-4 accent-emerald-600 rounded"
                           />
-                          <span>স্টকে আছে (In Stock)</span>
+                          <span>স্টকে আছে</span>
                         </label>
                       </div>
                     </div>
@@ -895,7 +1038,7 @@ export function ProductManagerModal({
                 </form>
               )}
 
-              {/* TAB 2: Orders (Buyers see own orders; Admin sees all) */}
+              {/* TAB 2: Orders + Admin Dropship Supplier Fulfillment Links */}
               {activeTab === 'orders' && (
                 <div className="space-y-4">
                   {ordersError && (
@@ -916,87 +1059,115 @@ export function ProductManagerModal({
                     </div>
                   ) : (
                     <div className="space-y-3">
-                      {orders.map((order) => (
-                        <div
-                          key={order.id}
-                          className="border border-slate-200 rounded-xl p-4 bg-white space-y-2.5"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="text-sm">
-                              <span className="font-bold text-slate-900">
-                                {order.customerName}
+                      {orders.map((order) => {
+                        const suppliers = isAdmin
+                          ? findOrderSuppliers(order.itemsSummary)
+                          : [];
+                        return (
+                          <div
+                            key={order.id}
+                            className="border border-slate-200 rounded-xl p-4 bg-white space-y-2.5"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="text-sm">
+                                <span className="font-bold text-slate-900">
+                                  {order.customerName}
+                                </span>
+                                <span className="mx-1.5 text-slate-300">·</span>
+                                <span className="text-slate-600 tabular-nums">
+                                  {order.customerPhone}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {isAdmin ? (
+                                  <select
+                                    value={order.status}
+                                    onChange={(e) =>
+                                      handleOrderStatusChange(
+                                        order.id,
+                                        e.target.value as OrderStatus
+                                      )
+                                    }
+                                    className="px-2.5 py-1 text-xs font-semibold rounded-md border border-slate-300 bg-slate-50"
+                                  >
+                                    {ORDER_STATUSES.map((st) => (
+                                      <option key={st} value={st}>
+                                        {statusLabelBn(st)}
+                                      </option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <>
+                                    <span className="text-xs font-semibold text-emerald-700">
+                                      {statusLabelBn(order.status)}
+                                    </span>
+                                    {order.status === 'pending' && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleOrderStatusChange(
+                                            order.id,
+                                            'cancelled'
+                                          )
+                                        }
+                                        className="text-xs font-semibold text-red-600 hover:underline cursor-pointer"
+                                      >
+                                        বাতিল
+                                      </button>
+                                    )}
+                                  </>
+                                )}
+                                {isAdmin && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteOrder(order.id)}
+                                    className="p-1.5 text-slate-400 hover:text-red-600 cursor-pointer"
+                                    aria-label="অর্ডার মুছুন"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <p className="text-xs text-slate-600 whitespace-pre-line bg-slate-50 rounded-lg p-2.5 border border-slate-100">
+                              {order.itemsSummary}
+                            </p>
+
+                            {isAdmin && suppliers.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                <span className="text-[11px] font-semibold text-slate-500">
+                                  সাপ্লায়ার অর্ডার লিংক:
+                                </span>
+                                {suppliers.map((sup) => (
+                                  <a
+                                    key={sup.id}
+                                    href={sup.sourceUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md hover:bg-emerald-100"
+                                  >
+                                    <span>
+                                      {platformLabel(sup.sourcePlatform)} ·{' '}
+                                      {sup.name.slice(0, 22)}
+                                    </span>
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                              <span className="truncate max-w-sm">
+                                {order.deliveryAddress} · {order.paymentMethod}
                               </span>
-                              <span className="mx-1.5 text-slate-300">·</span>
-                              <span className="text-slate-600 tabular-nums">
-                                {order.customerPhone}
+                              <span className="font-bold text-emerald-700 tabular-nums text-sm">
+                                মোট: {formatBDT(order.total)}
                               </span>
                             </div>
-                            <div className="flex items-center gap-2">
-                              {isAdmin ? (
-                                <select
-                                  value={order.status}
-                                  onChange={(e) =>
-                                    handleOrderStatusChange(
-                                      order.id,
-                                      e.target.value as OrderStatus
-                                    )
-                                  }
-                                  className="px-2.5 py-1 text-xs font-semibold rounded-md border border-slate-300 bg-slate-50"
-                                >
-                                  {ORDER_STATUSES.map((st) => (
-                                    <option key={st} value={st}>
-                                      {statusLabelBn(st)}
-                                    </option>
-                                  ))}
-                                </select>
-                              ) : (
-                                <>
-                                  <span className="text-xs font-semibold text-emerald-700">
-                                    {statusLabelBn(order.status)}
-                                  </span>
-                                  {order.status === 'pending' && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleOrderStatusChange(
-                                          order.id,
-                                          'cancelled'
-                                        )
-                                      }
-                                      className="text-xs font-semibold text-red-600 hover:underline cursor-pointer"
-                                    >
-                                      বাতিল
-                                    </button>
-                                  )}
-                                </>
-                              )}
-                              {isAdmin && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteOrder(order.id)}
-                                  className="p-1.5 text-slate-400 hover:text-red-600 cursor-pointer"
-                                  aria-label="অর্ডার মুছুন"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              )}
-                            </div>
                           </div>
-
-                          <p className="text-xs text-slate-600 whitespace-pre-line bg-slate-50 rounded-lg p-2.5 border border-slate-100">
-                            {order.itemsSummary}
-                          </p>
-
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-                            <span className="truncate max-w-sm">
-                              {order.deliveryAddress} · {order.paymentMethod}
-                            </span>
-                            <span className="font-bold text-emerald-700 tabular-nums text-sm">
-                              মোট: {formatBDT(order.total)}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -1023,7 +1194,7 @@ export function ProductManagerModal({
                         URL লোগো (Favicon) ও অ্যাপ লোগো
                       </h4>
                       <p className="text-xs text-slate-600 mt-0.5">
-                        এই লোগোটি ব্রাউজার ট্যাব (URL আইকন), হেডার, ফুটার ও শেয়ার প্রিভিউতে দেখানো হয়।
+                        এই লোগোটি ব্রাউজার ট্যাব (URL আইকন), হেডার, ফুটার ও অ্যাপ আইকনে দেখানো হয়।
                       </p>
                     </div>
                   </div>

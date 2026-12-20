@@ -36,6 +36,8 @@ export function ProductCard({
       isValidExternalUrl(product.sourceUrl)
   );
 
+  const isAffiliate = product.saleMode === 'affiliate' && validSourceLink;
+
   return (
     <article className="group bg-white border border-slate-200/80 rounded-2xl overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-900/5">
       {/* Uniform 4:3 product image container */}
@@ -98,11 +100,13 @@ export function ProductCard({
           {product.name}
         </h3>
 
-        {(product.brandName || validSourceLink) && (
+        {(product.brandName || (validSourceLink && !isAffiliate)) && (
           <div className="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
             {product.brandName && <span className="truncate">{product.brandName}</span>}
-            {product.brandName && validSourceLink && <span aria-hidden="true">·</span>}
-            {validSourceLink && (
+            {product.brandName && validSourceLink && !isAffiliate && (
+              <span aria-hidden="true">·</span>
+            )}
+            {validSourceLink && !isAffiliate && (
               <a
                 href={product.sourceUrl}
                 target="_blank"
@@ -141,24 +145,36 @@ export function ProductCard({
           })}
         </div>
 
-        {/* Baseline-aligned price & add button */}
+        {/* Baseline-aligned price & CTA button (affiliate link vs dropship cart) */}
         <div className="mt-auto pt-3.5 border-t border-slate-100 flex items-center justify-between gap-3">
           <span className="text-lg font-bold text-emerald-700 tabular-nums">
             {formatBDT(product.price)}
           </span>
-          <button
-            type="button"
-            disabled={!product.inStock}
-            onClick={() => onAddToCart(product, selectedVariant)}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              product.inStock
-                ? 'bg-slate-900 hover:bg-emerald-600 text-white cursor-pointer'
-                : 'bg-slate-100 text-slate-400 cursor-not-allowed'
-            }`}
-          >
-            <Plus className="w-4 h-4" />
-            <span>{product.inStock ? 'কার্টে যোগ' : 'নেই'}</span>
-          </button>
+          {isAffiliate ? (
+            <a
+              href={product.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer sponsored"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              <span>এখনই কিনুন</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          ) : (
+            <button
+              type="button"
+              disabled={!product.inStock}
+              onClick={() => onAddToCart(product, selectedVariant)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                product.inStock
+                  ? 'bg-slate-900 hover:bg-emerald-600 text-white cursor-pointer'
+                  : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+              }`}
+            >
+              <Plus className="w-4 h-4" />
+              <span>{product.inStock ? 'কার্টে যোগ' : 'নেই'}</span>
+            </button>
+          )}
         </div>
       </div>
     </article>

@@ -1,5 +1,6 @@
 export type ProductCategory = 'clothing' | 'electronics';
 export type CategoryFilter = 'all' | ProductCategory;
+export type SaleMode = 'dropship' | 'affiliate';
 export type SourcePlatform = 'ecohue' | 'amazon' | 'daraz' | 'alibaba' | 'other';
 export type SourceFilter = 'all' | SourcePlatform;
 export type OrderStatus = 'pending' | 'confirmed' | 'shipped' | 'delivered' | 'cancelled';
@@ -20,6 +21,7 @@ export interface Product {
   id: string;
   name: string;
   category: ProductCategory;
+  saleMode?: SaleMode;
   price: number;
   description: string;
   variants: string[];
