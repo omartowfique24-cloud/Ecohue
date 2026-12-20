@@ -1,0 +1,265 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "A clothing or electronics product controlled exclusively by the Ecohue store admin, supporting partner marketplaces like Amazon, Daraz, and Alibaba.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Product display name in Bengali or English."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["clothing", "electronics"],
+          "description": "Catalog category key."
+        },
+        "price": {
+          "type": "number",
+          "description": "Unit price in Bangladeshi Taka (BDT), editable only by admin."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 600,
+          "description": "Concise product details and material specs."
+        },
+        "variants": {
+          "type": "array",
+          "description": "Bounded list (1-10) of sizes or color options."
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Relative asset path or HTTP/HTTPS image URL."
+        },
+        "iconKey": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Fallback SVG icon identifier when imageUrl is empty or fails to load."
+        },
+        "sourcePlatform": {
+          "type": "string",
+          "enum": ["ecohue", "amazon", "daraz", "alibaba", "other"],
+          "description": "Origin marketplace of the product."
+        },
+        "sourceUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional external HTTP/HTTPS link to the original Amazon, Daraz, or Alibaba listing."
+        },
+        "brandName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional brand or manufacturer name."
+        },
+        "inStock": {
+          "type": "boolean",
+          "description": "Current inventory availability."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who created the product."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "name",
+        "category",
+        "price",
+        "description",
+        "variants",
+        "imageUrl",
+        "inStock",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Publicly readable Ecohue store branding, logo URL, WhatsApp number, and delivery charges.",
+      "type": "object",
+      "properties": {
+        "storeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Store display title."
+        },
+        "storeTagline": {
+          "type": "string",
+          "maxLength": 180,
+          "description": "Short subtitle shown in hero and footer."
+        },
+        "logoUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Logo URL used in the app header, footer, and metadata."
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 20,
+          "pattern": "^[0-9]+$",
+          "description": "WhatsApp order destination digits including country code."
+        },
+        "deliveryInsideDhaka": {
+          "type": "number",
+          "description": "Delivery charge inside Dhaka in BDT."
+        },
+        "deliveryOutsideDhaka": {
+          "type": "number",
+          "description": "Delivery charge outside Dhaka in BDT."
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of admin who updated settings."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "storeName",
+        "storeTagline",
+        "logoUrl",
+        "whatsappNumber",
+        "deliveryInsideDhaka",
+        "deliveryOutsideDhaka",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order record containing private delivery PII. Created by verified signed-in buyers.",
+      "type": "object",
+      "properties": {
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "customerPhone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 25
+        },
+        "deliveryArea": {
+          "type": "string",
+          "enum": ["inside_dhaka", "outside_dhaka"]
+        },
+        "deliveryCharge": {
+          "type": "number"
+        },
+        "deliveryAddress": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 400
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Cash on Delivery", "bKash", "Nagad"]
+        },
+        "itemsSummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "itemCount": {
+          "type": "number"
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "confirmed", "shipped", "delivered", "cancelled"]
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "customerName",
+        "customerPhone",
+        "deliveryArea",
+        "deliveryCharge",
+        "deliveryAddress",
+        "paymentMethod",
+        "itemsSummary",
+        "itemCount",
+        "subtotal",
+        "total",
+        "status",
+        "userId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted admin marker document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Publicly readable Ecohue product catalog; ADMIN-ONLY creates, updates (including prices), and deletes."
+    },
+    "/storeSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Publicly readable store branding/settings document ('main'); ADMIN-ONLY writes."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Private customer order records containing PII; created by verified signed-in buyers, readable by owner and admin."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted admin role documents; read-only self-check, no client writes."
+    }
+  }
+}

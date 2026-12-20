@@ -1,0 +1,6 @@
+{
+  "name": "Ecohue — পোশাক ও ইলেকট্রনিক্স অনলাইন শপ",
+  "description": "Eco-Friendly Clothing & Electronics online shop in Bangladesh with custom brand logo, cloud product management, WhatsApp checkout, and layered SVG graphics studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
