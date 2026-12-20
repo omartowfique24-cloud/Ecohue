@@ -251,6 +251,7 @@ function StorefrontApp() {
           qty: 1,
           imageUrl: product.imageUrl,
           category: product.category,
+          sourcePlatform: product.sourcePlatform || 'ecohue',
         },
       ];
     });

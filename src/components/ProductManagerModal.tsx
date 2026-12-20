@@ -14,6 +14,8 @@ import {
   where,
 } from 'firebase/firestore';
 import {
+  Check,
+  Copy,
   ExternalLink,
   Globe,
   LogOut,
@@ -23,6 +25,7 @@ import {
   ShoppingBag,
   Sparkles,
   Trash2,
+  Truck,
   X,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -127,6 +130,14 @@ export function ProductManagerModal({
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [ordersError, setOrdersError] = useState('');
+  const [copiedOrderId, setCopiedOrderId] = useState<string | null>(null);
+  const [editingTrackingId, setEditingTrackingId] = useState<string | null>(null);
+  const [trackPartner, setTrackPartner] = useState('');
+  const [trackSupplierOrderId, setTrackSupplierOrderId] = useState('');
+  const [trackCourier, setTrackCourier] = useState('');
+  const [trackCode, setTrackCode] = useState('');
+  const [trackUrl, setTrackUrl] = useState('');
+  const [savingTracking, setSavingTracking] = useState(false);
 
   // Settings form state (Admin only)
   const [storeName, setStoreName] = useState(settings.storeName);
@@ -246,6 +257,15 @@ export function ProductManagerModal({
             subtotal: Number(data.subtotal || 0),
             total: Number(data.total || 0),
             status: (data.status as OrderStatus) || 'pending',
+            fulfillmentPartner: data.fulfillmentPartner
+              ? String(data.fulfillmentPartner)
+              : '',
+            supplierOrderId: data.supplierOrderId
+              ? String(data.supplierOrderId)
+              : '',
+            courierName: data.courierName ? String(data.courierName) : '',
+            trackingCode: data.trackingCode ? String(data.trackingCode) : '',
+            trackingUrl: data.trackingUrl ? String(data.trackingUrl) : '',
             userId: String(data.userId || ''),
             createdAtMs: data.createdAt?.toMillis
               ? data.createdAt.toMillis()
@@ -485,6 +505,98 @@ export function ProductManagerModal({
       onToast('অর্ডার মুছে ফেলা হয়েছে।');
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `orders/${orderId}`);
+    }
+  };
+
+  const handleCopyCustomerAddress = async (order: OrderRecord) => {
+    const areaText =
+      order.deliveryArea === 'inside_dhaka' ? 'ঢাকার ভেতরে' : 'ঢাকার বাইরে';
+    const text =
+      `নাম: ${order.customerName}\n` +
+      `মোবাইল: ${order.customerPhone}\n` +
+      `এলাকা: ${areaText}\n` +
+      `ঠিকানা: ${order.deliveryAddress}\n` +
+      `পেমেন্ট: ${order.paymentMethod}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedOrderId(order.id);
+      onToast('ক্রেতার ঠিকানা কপি হয়েছে! এখন সাপ্লায়ার সাইটে পেস্ট করুন।');
+      window.setTimeout(() => {
+        setCopiedOrderId((prev) => (prev === order.id ? null : prev));
+      }, 2200);
+    } catch {
+      onToast('ঠিকানা কপি করা যায়নি, অনুগ্রহ করে হাতে কপি করুন।');
+    }
+  };
+
+  const openTrackingEditor = (order: OrderRecord) => {
+    if (editingTrackingId === order.id) {
+      setEditingTrackingId(null);
+      return;
+    }
+    setEditingTrackingId(order.id);
+    setTrackPartner(order.fulfillmentPartner || '');
+    setTrackSupplierOrderId(order.supplierOrderId || '');
+    setTrackCourier(order.courierName || '');
+    setTrackCode(order.trackingCode || '');
+    setTrackUrl(order.trackingUrl || '');
+    setOrdersError('');
+  };
+
+  const handleSaveTracking = async (e: FormEvent, orderId: string) => {
+    e.preventDefault();
+    if (!isAdmin) return;
+    setOrdersError('');
+
+    const cleanPartner = trackPartner
+      .trim()
+      .slice(0, LIMITS.FULFILLMENT_PARTNER_MAX);
+    const cleanSupplierOrderId = trackSupplierOrderId
+      .trim()
+      .slice(0, LIMITS.SUPPLIER_ORDER_ID_MAX);
+    const cleanCourier = trackCourier.trim().slice(0, LIMITS.COURIER_NAME_MAX);
+    const cleanCode = trackCode.trim().slice(0, LIMITS.TRACKING_CODE_MAX);
+    const cleanUrl = trackUrl.trim();
+
+    if (!isValidExternalUrl(cleanUrl)) {
+      setOrdersError(
+        'ট্র্যাকিং লিংক অবশ্যই https:// অথবা http:// দিয়ে শুরু হতে হবে।'
+      );
+      return;
+    }
+
+    setSavingTracking(true);
+    try {
+      const patch = {
+        fulfillmentPartner: cleanPartner,
+        supplierOrderId: cleanSupplierOrderId,
+        courierName: cleanCourier,
+        trackingCode: cleanCode,
+        trackingUrl: cleanUrl,
+        updatedAt: serverTimestamp(),
+      };
+      await updateDoc(doc(db, 'orders', orderId), patch);
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === orderId
+            ? {
+                ...o,
+                fulfillmentPartner: cleanPartner,
+                supplierOrderId: cleanSupplierOrderId,
+                courierName: cleanCourier,
+                trackingCode: cleanCode,
+                trackingUrl: cleanUrl,
+              }
+            : o
+        )
+      );
+      setEditingTrackingId(null);
+      onToast('ডেলিভারি কোম্পানি ও ট্র্যাকিং তথ্য সংরক্ষিত হয়েছে!');
+    } catch (err) {
+      setOrdersError('ট্র্যাকিং তথ্য সেভ করা যায়নি।');
+      handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
+    } finally {
+      setSavingTracking(false);
     }
   };
 
@@ -1134,26 +1246,189 @@ export function ProductManagerModal({
                               {order.itemsSummary}
                             </p>
 
-                            {isAdmin && suppliers.length > 0 && (
-                              <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                                <span className="text-[11px] font-semibold text-slate-500">
-                                  সাপ্লায়ার অর্ডার লিংক:
-                                </span>
-                                {suppliers.map((sup) => (
-                                  <a
-                                    key={sup.id}
-                                    href={sup.sourceUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md hover:bg-emerald-100"
-                                  >
+                            {/* Partner delivery & customer tracking info */}
+                            {(order.fulfillmentPartner ||
+                              order.courierName ||
+                              order.trackingCode ||
+                              order.trackingUrl) && (
+                              <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-lg p-2.5 text-xs text-emerald-950 space-y-1.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-800">
+                                    <Truck className="w-3.5 h-3.5 shrink-0" />
                                     <span>
-                                      {platformLabel(sup.sourcePlatform)} ·{' '}
-                                      {sup.name.slice(0, 22)}
+                                      ডেলিভারি করবে:{' '}
+                                      {order.fulfillmentPartner || 'পার্টনার কোম্পানি'}
+                                      {order.courierName
+                                        ? ` (${order.courierName})`
+                                        : ''}
                                     </span>
-                                    <ExternalLink className="w-3 h-3" />
-                                  </a>
-                                ))}
+                                  </span>
+                                  {order.trackingUrl &&
+                                    isValidExternalUrl(order.trackingUrl) && (
+                                      <a
+                                        href={order.trackingUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
+                                      >
+                                        <span>ডেলিভারি ট্র্যাক করুন</span>
+                                        <ExternalLink className="w-3 h-3" />
+                                      </a>
+                                    )}
+                                </div>
+                                {(order.trackingCode ||
+                                  (isAdmin && order.supplierOrderId)) && (
+                                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-emerald-900/90 tabular-nums">
+                                    {order.trackingCode && (
+                                      <span>
+                                        ট্র্যাকিং কোড:{' '}
+                                        <strong className="font-mono">
+                                          {order.trackingCode}
+                                        </strong>
+                                      </span>
+                                    )}
+                                    {isAdmin && order.supplierOrderId && (
+                                      <span>
+                                        সাপ্লায়ার অর্ডার নং:{' '}
+                                        <strong className="font-mono">
+                                          {order.supplierOrderId}
+                                        </strong>
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Admin dropship fulfillment actions: copy address, supplier links, tracking editor */}
+                            {isAdmin && (
+                              <div className="space-y-2 pt-0.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleCopyCustomerAddress(order)
+                                    }
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-slate-900 text-white rounded-md hover:bg-emerald-600 transition-colors cursor-pointer"
+                                  >
+                                    {copiedOrderId === order.id ? (
+                                      <>
+                                        <Check className="w-3 h-3" />
+                                        <span>ঠিকানা কপি হয়েছে</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="w-3 h-3" />
+                                        <span>ঠিকানা কপি (সাপ্লায়ারে দিন)</span>
+                                      </>
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openTrackingEditor(order)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-white text-slate-700 border border-slate-300 rounded-md hover:border-emerald-600 hover:text-emerald-700 transition-colors cursor-pointer"
+                                  >
+                                    <Truck className="w-3 h-3" />
+                                    <span>
+                                      {editingTrackingId === order.id
+                                        ? 'ট্র্যাকিং ফর্ম বন্ধ'
+                                        : 'সাপ্লায়ার ট্র্যাকিং দিন'}
+                                    </span>
+                                  </button>
+                                  {suppliers.map((sup) => (
+                                    <a
+                                      key={sup.id}
+                                      href={sup.sourceUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md hover:bg-emerald-100"
+                                    >
+                                      <span>
+                                        {platformLabel(sup.sourcePlatform)} ·{' '}
+                                        {sup.name.slice(0, 20)}
+                                      </span>
+                                      <ExternalLink className="w-3 h-3" />
+                                    </a>
+                                  ))}
+                                </div>
+
+                                {editingTrackingId === order.id && (
+                                  <form
+                                    onSubmit={(e) =>
+                                      void handleSaveTracking(e, order.id)
+                                    }
+                                    className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5"
+                                  >
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                      <input
+                                        type="text"
+                                        maxLength={LIMITS.FULFILLMENT_PARTNER_MAX}
+                                        value={trackPartner}
+                                        onChange={(e) =>
+                                          setTrackPartner(e.target.value)
+                                        }
+                                        placeholder="ডেলিভারি কোম্পানি (যেমন: Daraz / Amazon)"
+                                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                                      />
+                                      <input
+                                        type="text"
+                                        maxLength={LIMITS.SUPPLIER_ORDER_ID_MAX}
+                                        value={trackSupplierOrderId}
+                                        onChange={(e) =>
+                                          setTrackSupplierOrderId(e.target.value)
+                                        }
+                                        placeholder="সাপ্লায়ার অর্ডার আইডি (শুধু আপনি দেখবেন)"
+                                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                                      />
+                                      <input
+                                        type="text"
+                                        maxLength={LIMITS.COURIER_NAME_MAX}
+                                        value={trackCourier}
+                                        onChange={(e) =>
+                                          setTrackCourier(e.target.value)
+                                        }
+                                        placeholder="কুরিয়ার (যেমন: DEX, Steadfast, Pathao)"
+                                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                                      />
+                                      <input
+                                        type="text"
+                                        maxLength={LIMITS.TRACKING_CODE_MAX}
+                                        value={trackCode}
+                                        onChange={(e) =>
+                                          setTrackCode(e.target.value)
+                                        }
+                                        placeholder="ট্র্যাকিং কোড (ক্রেতা দেখতে পাবেন)"
+                                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                                      />
+                                    </div>
+                                    <input
+                                      type="url"
+                                      maxLength={LIMITS.URL_MAX}
+                                      value={trackUrl}
+                                      onChange={(e) => setTrackUrl(e.target.value)}
+                                      placeholder="ট্র্যাকিং লিংক URL (https://...)"
+                                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                                    />
+                                    <div className="flex justify-end gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingTrackingId(null)}
+                                        className="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-md hover:bg-slate-100 cursor-pointer"
+                                      >
+                                        বাতিল
+                                      </button>
+                                      <button
+                                        type="submit"
+                                        disabled={savingTracking}
+                                        className="px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 rounded-md cursor-pointer"
+                                      >
+                                        {savingTracking
+                                          ? 'সেভ হচ্ছে...'
+                                          : 'ট্র্যাকিং সেভ করুন'}
+                                      </button>
+                                    </div>
+                                  </form>
+                                )}
                               </div>
                             )}
 

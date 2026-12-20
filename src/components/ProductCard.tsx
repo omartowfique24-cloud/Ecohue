@@ -90,7 +90,7 @@ export function ProductCard({
             <>
               <span aria-hidden="true">·</span>
               <span className="font-semibold text-slate-700">
-                {platformLabel(product.sourcePlatform)}
+                ডেলিভারি: {platformLabel(product.sourcePlatform)}
               </span>
             </>
           )}

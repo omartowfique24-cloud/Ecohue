@@ -118,7 +118,8 @@ service cloud.firestore {
         data.keys().hasOnly([
           'customerName', 'customerPhone', 'deliveryArea', 'deliveryCharge',
           'deliveryAddress', 'paymentMethod', 'itemsSummary', 'itemCount',
-          'subtotal', 'total', 'status', 'userId', 'createdAt', 'updatedAt'
+          'subtotal', 'total', 'status', 'fulfillmentPartner', 'supplierOrderId',
+          'courierName', 'trackingCode', 'trackingUrl', 'userId', 'createdAt', 'updatedAt'
         ]) &&
         data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
         data.customerPhone is string && data.customerPhone.size() >= 6 && data.customerPhone.size() <= 25 &&
@@ -131,6 +132,11 @@ service cloud.firestore {
         data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 50000000 &&
         data.total is number && data.total >= data.subtotal && data.total <= 50005000 &&
         data.status in ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled'] &&
+        (!('fulfillmentPartner' in data) || (data.fulfillmentPartner is string && data.fulfillmentPartner.size() <= 120)) &&
+        (!('supplierOrderId' in data) || (data.supplierOrderId is string && data.supplierOrderId.size() <= 80)) &&
+        (!('courierName' in data) || (data.courierName is string && data.courierName.size() <= 80)) &&
+        (!('trackingCode' in data) || (data.trackingCode is string && data.trackingCode.size() <= 80)) &&
+        (!('trackingUrl' in data) || isValidExternalUrl(data.trackingUrl)) &&
         data.userId is string && isValidId(data.userId) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -235,6 +241,10 @@ service cloud.firestore {
         isValidOrder(incoming()) &&
         incoming().userId == request.auth.uid &&
         incoming().status == 'pending' &&
+        !('supplierOrderId' in incoming()) &&
+        !('courierName' in incoming()) &&
+        !('trackingCode' in incoming()) &&
+        !('trackingUrl' in incoming()) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 
@@ -247,7 +257,10 @@ service cloud.firestore {
         (
           (
             isAdmin() &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'fulfillmentPartner', 'supplierOrderId',
+              'courierName', 'trackingCode', 'trackingUrl', 'updatedAt'
+            ])
           ) ||
           (
             existing().userId == request.auth.uid &&

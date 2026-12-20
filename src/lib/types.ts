@@ -53,6 +53,7 @@ export interface CartItem {
   qty: number;
   imageUrl: string;
   category: ProductCategory;
+  sourcePlatform?: SourcePlatform;
 }
 
 export interface OrderRecord {
@@ -68,6 +69,11 @@ export interface OrderRecord {
   subtotal: number;
   total: number;
   status: OrderStatus;
+  fulfillmentPartner?: string;
+  supplierOrderId?: string;
+  courierName?: string;
+  trackingCode?: string;
+  trackingUrl?: string;
   userId: string;
   createdAtMs: number;
 }
@@ -93,6 +99,10 @@ export const LIMITS = {
   ADDRESS_MIN: 4,
   ADDRESS_MAX: 400,
   ITEMS_SUMMARY_MAX: 2000,
+  FULFILLMENT_PARTNER_MAX: 120,
+  SUPPLIER_ORDER_ID_MAX: 80,
+  COURIER_NAME_MAX: 80,
+  TRACKING_CODE_MAX: 80,
 } as const;
 
 export const WHATSAPP_PATTERN = /^[0-9]+$/;

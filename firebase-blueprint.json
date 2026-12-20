@@ -207,6 +207,31 @@
           "type": "string",
           "enum": ["pending", "confirmed", "shipped", "delivered", "cancelled"]
         },
+        "fulfillmentPartner": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Company/companies delivering the order directly (e.g., Daraz, Amazon, Alibaba)."
+        },
+        "supplierOrderId": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Admin-entered partner order ID after placing dropship order."
+        },
+        "courierName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Admin-entered courier or partner delivery service name."
+        },
+        "trackingCode": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Admin-entered tracking code for the customer."
+        },
+        "trackingUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Admin-entered external HTTP/HTTPS tracking URL."
+        },
         "userId": {
           "type": "string",
           "maxLength": 128,

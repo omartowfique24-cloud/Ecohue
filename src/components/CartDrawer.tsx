@@ -15,6 +15,7 @@ import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   formatBDT,
   LIMITS,
+  platformLabel,
   type CartItem,
   type DeliveryArea,
   type PaymentMethod,
@@ -40,6 +41,7 @@ interface CompletedOrder {
   total: number;
   customerName: string;
   paymentMethod: PaymentMethod;
+  fulfillmentPartner: string;
 }
 
 export function CartDrawer({
@@ -81,6 +83,13 @@ export function CartDrawer({
       : Math.round(settings.deliveryOutsideDhaka);
   const total = subtotal + deliveryCharge;
   const itemCount = cart.reduce((sum, item) => sum + item.qty, 0);
+  const partnerNames = Array.from(
+    new Set(cart.map((item) => platformLabel(item.sourcePlatform)))
+  );
+  const fulfillmentPartner = (partnerNames.join(', ') || 'Ecohue').slice(
+    0,
+    LIMITS.FULFILLMENT_PARTNER_MAX
+  );
 
   const handleClose = () => {
     setFormError('');
@@ -117,7 +126,7 @@ export function CartDrawer({
     const itemLines = cart
       .map(
         (item, idx) =>
-          `${idx + 1}. ${item.name} (${item.variant}) × ${item.qty} = ${formatBDT(
+          `${idx + 1}. ${item.name} [${platformLabel(item.sourcePlatform)}] (${item.variant}) × ${item.qty} = ${formatBDT(
             Math.round(item.price) * item.qty
           )}`
       )
@@ -143,6 +152,7 @@ export function CartDrawer({
         subtotal,
         total,
         status: 'pending',
+        fulfillmentPartner,
         userId: user.uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -151,6 +161,7 @@ export function CartDrawer({
 
       const whatsappMessage =
         `নতুন অর্ডার — ${settings.storeName} (${orderRef})\n\n` +
+        `ডেলিভারি করবে: ${fulfillmentPartner}\n` +
         `ক্রেতার নাম: ${cleanName}\n` +
         `ইমেইল: ${user.email || ''}\n` +
         `মোবাইল: ${cleanPhone}\n` +
@@ -174,6 +185,7 @@ export function CartDrawer({
         total,
         customerName: cleanName,
         paymentMethod,
+        fulfillmentPartner,
       });
       onClearCart();
       setCustomerPhone('');
@@ -239,6 +251,12 @@ export function CartDrawer({
               </p>
 
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-sm text-left space-y-2 mb-6">
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-600">ডেলিভারি করবে:</span>
+                  <span className="font-semibold text-emerald-700 text-right">
+                    {receipt.fulfillmentPartner}
+                  </span>
+                </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600">পেমেন্ট পদ্ধতি:</span>
                   <span className="font-semibold text-slate-900">
@@ -300,6 +318,9 @@ export function CartDrawer({
                       <p className="text-xs text-slate-500 tabular-nums mt-0.5">
                         {item.variant} · {formatBDT(item.price)} × {item.qty}
                       </p>
+                      <p className="text-[11px] font-medium text-emerald-700 mt-0.5">
+                        ডেলিভারি করবে: {platformLabel(item.sourcePlatform)}
+                      </p>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
@@ -335,6 +356,12 @@ export function CartDrawer({
               </div>
 
               <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5 text-sm space-y-1.5 mt-5">
+                <div className="flex justify-between gap-2 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200/70 rounded-lg px-2.5 py-2 mb-1">
+                  <span>
+                    অর্ডার হবে <span className="font-bold">{settings.storeName}</span>-তে · সরাসরি ডেলিভারি করবে:{' '}
+                    <span className="font-bold">{fulfillmentPartner}</span>
+                  </span>
+                </div>
                 <div className="flex justify-between text-slate-600">
                   <span>প্রোডাক্টের দাম ({itemCount}টি):</span>
                   <span className="tabular-nums font-medium">
