@@ -46,6 +46,7 @@ import {
   ADMIN_EMAIL,
   auth,
   db,
+  formatAuthErrorBn,
   googleProvider,
   handleFirestoreError,
   OperationType,
@@ -78,6 +79,8 @@ function syncHeadBranding(settings: StoreSettings) {
 function StorefrontApp() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState('');
 
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
   const [customLogo, setCustomLogo] = useState<string>('');
@@ -118,6 +121,9 @@ function StorefrontApp() {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setAuthReady(true);
+      if (currentUser) {
+        setAuthError('');
+      }
 
       if (currentUser && currentUser.emailVerified && currentUser.email) {
         const userRef = doc(db, 'users', currentUser.uid);
@@ -303,16 +309,29 @@ function StorefrontApp() {
   );
 
   const handleSignIn = async () => {
+    if (signingIn) return;
+    setSigningIn(true);
+    setAuthError('');
     try {
-      await signInWithPopup(auth, googleProvider);
-      showToast('সফলভাবে লগ ইন হয়েছে!');
-    } catch {
-      showToast('সাইন ইন বাতিল বা অসফল হয়েছে।');
+      googleProvider.setCustomParameters({ prompt: 'select_account' });
+      const result = await signInWithPopup(auth, googleProvider);
+      const email = result.user.email || '';
+      showToast(email ? `${email} দিয়ে লগ ইন হয়েছে!` : 'সফলভাবে লগ ইন হয়েছে!');
+    } catch (err) {
+      const formatted = formatAuthErrorBn(err);
+      if (!formatted.ignore) {
+        console.error('Firebase Auth Sign-In Error:', formatted.code, err);
+        setAuthError(formatted.message);
+        showToast(formatted.message);
+      }
+    } finally {
+      setSigningIn(false);
     }
   };
 
   const handleSignOut = async () => {
     await signOut(auth);
+    setAuthError('');
     setManagerOpen(false);
     showToast('লগ আউট হয়েছে।');
   };
@@ -645,13 +664,18 @@ function StorefrontApp() {
 
       <CartDrawer
         open={cartOpen}
-        onClose={() => setCartOpen(false)}
+        onClose={() => {
+          setCartOpen(false);
+          setAuthError('');
+        }}
         cart={cart}
         onUpdateQty={handleUpdateQty}
         onRemoveItem={handleRemoveItem}
         onClearCart={() => setCart([])}
         settings={effectiveSettings}
         user={user}
+        signingIn={signingIn}
+        authError={authError}
         onRequestSignIn={() => void handleSignIn()}
       />
 
@@ -660,10 +684,13 @@ function StorefrontApp() {
         onClose={() => {
           setManagerOpen(false);
           setEditingProduct(null);
+          setAuthError('');
         }}
         user={user}
         isAdmin={isAdmin}
         authLoading={!authReady}
+        signingIn={signingIn}
+        authError={authError}
         onSignIn={() => void handleSignIn()}
         onSignOut={() => void handleSignOut()}
         editingProduct={editingProduct}
@@ -765,7 +792,7 @@ function StorefrontApp() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-[60] px-5 py-2.5 bg-slate-900 text-white text-sm font-semibold rounded-full shadow-lg whitespace-nowrap"
+          className="fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-[60] max-w-[90vw] px-5 py-2.5 bg-slate-900 text-white text-sm font-semibold rounded-2xl shadow-lg text-center"
         >
           {toastMsg}
         </div>

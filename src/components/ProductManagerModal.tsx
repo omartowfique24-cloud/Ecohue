@@ -73,6 +73,8 @@ interface ProductManagerModalProps {
   user: User | null;
   isAdmin: boolean;
   authLoading: boolean;
+  signingIn?: boolean;
+  authError?: string;
   onSignIn: () => void;
   onSignOut: () => void;
   editingProduct: Product | null;
@@ -99,6 +101,8 @@ export function ProductManagerModal({
   user,
   isAdmin,
   authLoading,
+  signingIn = false,
+  authError = '',
   onSignIn,
   onSignOut,
   editingProduct,
@@ -262,6 +266,14 @@ export function ProductManagerModal({
   }, [open, settings]);
 
   useEffect(() => {
+    setOrders([]);
+    setOrdersError('');
+    setAccounts([]);
+    setTotalAccountCount(null);
+    setAccountsError('');
+  }, [user?.uid, isAdmin]);
+
+  useEffect(() => {
     if (!open || activeTab !== 'orders' || !user) return;
     const loadOrders = async () => {
       setLoadingOrders(true);
@@ -270,12 +282,7 @@ export function ProductManagerModal({
         const colRef = collection(db, 'orders');
         const q = isAdmin
           ? query(colRef, orderBy('createdAt', 'desc'), limit(50))
-          : query(
-              colRef,
-              where('userId', '==', user.uid),
-              orderBy('createdAt', 'desc'),
-              limit(30)
-            );
+          : query(colRef, where('userId', '==', user.uid), limit(50));
         const snap = await getDocs(q);
         const loaded: OrderRecord[] = snap.docs.map((d) => {
           const data = d.data();
@@ -316,6 +323,9 @@ export function ProductManagerModal({
               : Date.now(),
           };
         });
+        if (!isAdmin) {
+          loaded.sort((a, b) => b.createdAtMs - a.createdAtMs);
+        }
         setOrders(loaded);
       } catch (err) {
         setOrdersError('অর্ডার তালিকা লোড করতে সমস্যা হয়েছে।');
@@ -877,14 +887,27 @@ export function ProductManagerModal({
 
           <div className="flex items-center gap-2 shrink-0">
             {user && (
-              <button
-                type="button"
-                onClick={onSignOut}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-lg border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>লগ আউট</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={onSignIn}
+                  disabled={signingIn}
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 rounded-lg border border-emerald-200 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60"
+                >
+                  <span className="sm:hidden">{signingIn ? 'হচ্ছে...' : 'বদলান'}</span>
+                  <span className="hidden sm:inline">
+                    {signingIn ? 'হচ্ছে...' : 'অ্যাকাউন্ট পরিবর্তন'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-lg border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>লগ আউট</span>
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -896,6 +919,17 @@ export function ProductManagerModal({
             </button>
           </div>
         </div>
+
+        {user && authError && (
+          <div className="px-5 pt-3">
+            <p
+              role="alert"
+              className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 leading-relaxed"
+            >
+              {authError}
+            </p>
+          </div>
+        )}
 
         {/* Auth Gate */}
         {authLoading ? (
@@ -913,15 +947,28 @@ export function ProductManagerModal({
             <h3 className="text-xl font-bold text-slate-900 mb-2">
               সাইন আপ বা লগ ইন করুন
             </h3>
-            <p className="text-sm text-slate-600 max-w-md mx-auto mb-6 leading-relaxed">
+            <p className="text-sm text-slate-600 max-w-md mx-auto mb-5 leading-relaxed">
               Google অ্যাকাউন্ট দিয়ে এক ক্লিকেই সাইন আপ বা লগ ইন করে অর্ডার করতে ও আপনার অর্ডারের অবস্থা দেখতে পারবেন।
             </p>
+            {authError && (
+              <p
+                role="alert"
+                className="max-w-md mx-auto mb-4 text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-left leading-relaxed"
+              >
+                {authError}
+              </p>
+            )}
             <button
               type="button"
               onClick={onSignIn}
-              className="inline-flex items-center gap-2.5 px-6 py-3 bg-slate-900 hover:bg-emerald-600 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
+              disabled={signingIn}
+              className="inline-flex items-center gap-2.5 px-6 py-3 bg-slate-900 hover:bg-emerald-600 disabled:bg-slate-400 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
             >
-              <span>Google দিয়ে সাইন আপ / লগ ইন করুন</span>
+              <span>
+                {signingIn
+                  ? 'লগ ইন হচ্ছে...'
+                  : 'Google দিয়ে সাইন আপ / লগ ইন করুন'}
+              </span>
             </button>
           </div>
         ) : (

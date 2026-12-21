@@ -35,6 +35,8 @@ interface CartDrawerProps {
   onClearCart: () => void;
   settings: StoreSettings;
   user: User | null;
+  signingIn?: boolean;
+  authError?: string;
   onRequestSignIn: () => void;
 }
 
@@ -57,6 +59,8 @@ export function CartDrawer({
   onClearCart,
   settings,
   user,
+  signingIn = false,
+  authError = '',
   onRequestSignIn,
 }: CartDrawerProps) {
   const [customerName, setCustomerName] = useState('');
@@ -429,12 +433,23 @@ export function CartDrawer({
                       নিরাপদ অর্ডার ও ট্র্যাকিংয়ের জন্য শুধুমাত্র লগ ইন করা ক্রেতারা অর্ডার কনফার্ম করতে পারবেন। এক ক্লিকে Google দিয়ে সাইন আপ বা লগ ইন করুন।
                     </p>
                   </div>
+                  {authError && (
+                    <p
+                      role="alert"
+                      className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-left leading-relaxed"
+                    >
+                      {authError}
+                    </p>
+                  )}
                   <button
                     type="button"
                     onClick={onRequestSignIn}
-                    className="w-full py-3 bg-slate-900 hover:bg-emerald-600 text-white text-sm font-bold rounded-lg transition-colors cursor-pointer"
+                    disabled={signingIn}
+                    className="w-full py-3 bg-slate-900 hover:bg-emerald-600 disabled:bg-slate-400 text-white text-sm font-bold rounded-lg transition-colors cursor-pointer"
                   >
-                    Google দিয়ে সাইন আপ / লগ ইন করুন
+                    {signingIn
+                      ? 'লগ ইন হচ্ছে...'
+                      : 'Google দিয়ে সাইন আপ / লগ ইন করুন'}
                   </button>
                 </div>
               ) : (

@@ -11,6 +11,86 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const ADMIN_EMAIL = 'omartowfique24@gmail.com';
 
+export function formatAuthErrorBn(err: unknown): {
+  code: string;
+  message: string;
+  ignore?: boolean;
+} {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+  const host = typeof window !== 'undefined' ? window.location.hostname : '';
+
+  switch (code) {
+    case 'auth/cancelled-popup-request':
+      return { code, message: '', ignore: true };
+    case 'auth/popup-closed-by-user':
+      return {
+        code,
+        message:
+          'লগ ইন পপআপ বন্ধ হয়ে গেছে। আবার চেষ্টা করে অন্য Google অ্যাকাউন্টটি বেছে নিন।',
+      };
+    case 'auth/popup-blocked':
+      return {
+        code,
+        message:
+          'ব্রাউজার লগ ইন পপআপ ব্লক করেছে। অ্যাড্রেস বার থেকে Pop-ups Allow করে আবার চেষ্টা করুন।',
+      };
+    case 'auth/unauthorized-domain':
+      return {
+        code,
+        message: `এই ডোমেইনটি (${host || 'বর্তমান ডোমেইন'}) Firebase Authorized Domains-এ যুক্ত নেই। Firebase Console → Authentication → Settings → Authorized domains-এ গিয়ে ডোমেইনটি যোগ করুন।`,
+      };
+    case 'auth/operation-not-allowed':
+      return {
+        code,
+        message:
+          'Firebase Console-এ Google Sign-In চালু নেই। Authentication → Sign-in method থেকে Google চালু করুন।',
+      };
+    case 'auth/account-exists-with-different-credential':
+      return {
+        code,
+        message:
+          'এই ইমেইলটি আগে অন্য একটি পদ্ধতিতে যুক্ত ছিল। আগের পদ্ধতি দিয়ে লগ ইন করুন।',
+      };
+    case 'auth/user-disabled':
+      return {
+        code,
+        message: 'এই অ্যাকাউন্টটি সাময়িকভাবে বন্ধ রাখা হয়েছে।',
+      };
+    case 'auth/network-request-failed':
+      return {
+        code,
+        message: 'ইন্টারনেট সংযোগে সমস্যা হচ্ছে। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।',
+      };
+    case 'auth/too-many-requests':
+      return {
+        code,
+        message: 'অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ অপেক্ষা করে আবার চেষ্টা করুন।',
+      };
+    case 'auth/web-storage-unsupported':
+      return {
+        code,
+        message:
+          'এই ব্রাউজারে cookies/storage বন্ধ আছে। সাধারণ Chrome বা Safari ব্রাউজারে খুলে লগ ইন করুন।',
+      };
+    case 'auth/internal-error':
+      return {
+        code,
+        message:
+          'Google লগ ইন সম্পন্ন হয়নি (auth/internal-error)। অন্য Google অ্যাকাউন্টটি blocked হলে Google Cloud → OAuth consent screen থেকে অ্যাপটি "In production" করুন এবং আবার চেষ্টা করুন।',
+      };
+    default: {
+      const detail = code ? ` (${code})` : '';
+      return {
+        code: code || 'unknown',
+        message: `সাইন ইন অসফল হয়েছে${detail}। পপআপ অনুমতি ও ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।`,
+      };
+    }
+  }
+}
+
 export enum OperationType {
   CREATE = 'create',
   UPDATE = 'update',
