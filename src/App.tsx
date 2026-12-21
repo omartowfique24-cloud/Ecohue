@@ -13,6 +13,9 @@ import {
   limit,
   orderBy,
   query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
 } from 'firebase/firestore';
 import {
   ClipboardList,
@@ -77,7 +80,9 @@ function StorefrontApp() {
   const [authReady, setAuthReady] = useState(false);
 
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
+  const [customLogo, setCustomLogo] = useState<string>('');
   const [cloudProducts, setCloudProducts] = useState<Product[]>([]);
+  const [customImages, setCustomImages] = useState<Record<string, string>>({});
   const [loadingProducts, setLoadingProducts] = useState(true);
 
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>('all');
@@ -113,6 +118,42 @@ function StorefrontApp() {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setAuthReady(true);
+
+      if (currentUser && currentUser.emailVerified && currentUser.email) {
+        const userRef = doc(db, 'users', currentUser.uid);
+        void getDoc(userRef)
+          .then((snap) => {
+            const cleanName = (currentUser.displayName || 'Ecohue ক্রেতা').slice(
+              0,
+              120
+            );
+            const cleanEmail = currentUser.email!.slice(0, 200);
+            const cleanPhoto =
+              currentUser.photoURL &&
+              (currentUser.photoURL.startsWith('https://') ||
+                currentUser.photoURL.startsWith('http://'))
+                ? currentUser.photoURL.slice(0, 500)
+                : '';
+
+            if (snap.exists()) {
+              return updateDoc(userRef, {
+                displayName: cleanName,
+                ...(cleanPhoto ? { photoURL: cleanPhoto } : {}),
+                lastLoginAt: serverTimestamp(),
+              });
+            }
+            return setDoc(userRef, {
+              displayName: cleanName,
+              email: cleanEmail,
+              ...(cleanPhoto ? { photoURL: cleanPhoto } : {}),
+              createdAt: serverTimestamp(),
+              lastLoginAt: serverTimestamp(),
+            });
+          })
+          .catch(() => {
+            // Do not block storefront rendering if user tracking fails
+          });
+      }
     });
     return unsubscribe;
   }, []);
@@ -120,7 +161,15 @@ function StorefrontApp() {
   useEffect(() => {
     const fetchSettings = async () => {
       try {
-        const snap = await getDoc(doc(db, 'storeSettings', 'main'));
+        const [snap, logoSnap] = await Promise.all([
+          getDoc(doc(db, 'storeSettings', 'main')),
+          getDoc(doc(db, 'productImages', 'store-logo')),
+        ]);
+        const uploadedLogo = logoSnap.exists()
+          ? String(logoSnap.data().imageData || '')
+          : '';
+        setCustomLogo(uploadedLogo);
+
         if (snap.exists()) {
           const d = snap.data();
           const loaded: StoreSettings = {
@@ -139,11 +188,20 @@ function StorefrontApp() {
               d.deliveryOutsideDhaka ??
                 DEFAULT_STORE_SETTINGS.deliveryOutsideDhaka
             ),
+            paymentNumber: String(
+              d.paymentNumber || DEFAULT_STORE_SETTINGS.paymentNumber || ''
+            ),
           };
           setSettings(loaded);
-          syncHeadBranding(loaded);
+          syncHeadBranding({
+            ...loaded,
+            logoUrl: uploadedLogo || loaded.logoUrl,
+          });
         } else {
-          syncHeadBranding(DEFAULT_STORE_SETTINGS);
+          syncHeadBranding({
+            ...DEFAULT_STORE_SETTINGS,
+            logoUrl: uploadedLogo || DEFAULT_STORE_SETTINGS.logoUrl,
+          });
         }
       } catch {
         syncHeadBranding(DEFAULT_STORE_SETTINGS);
@@ -160,7 +218,22 @@ function StorefrontApp() {
         orderBy('createdAt', 'desc'),
         limit(50)
       );
-      const snap = await getDocs(q);
+      const imgQ = query(collection(db, 'productImages'), limit(50));
+      const [snap, imgSnap] = await Promise.all([getDocs(q), getDocs(imgQ)]);
+
+      const imgMap: Record<string, string> = {};
+      imgSnap.docs.forEach((docSnap) => {
+        const val = docSnap.data().imageData;
+        if (typeof val === 'string' && val.startsWith('data:image/')) {
+          imgMap[docSnap.id] = val;
+        }
+      });
+      setCustomImages(imgMap);
+      if (imgMap['store-logo']) {
+        setCustomLogo(imgMap['store-logo']);
+      } else {
+        setCustomLogo('');
+      }
       const items: Product[] = snap.docs.map((d) => {
         const data = d.data();
         return {
@@ -194,9 +267,20 @@ function StorefrontApp() {
     void fetchProducts();
   }, [fetchProducts]);
 
+  const effectiveSettings = useMemo<StoreSettings>(
+    () => ({
+      ...settings,
+      logoUrl: customLogo || settings.logoUrl,
+    }),
+    [settings, customLogo]
+  );
+
   const displayedCatalog = useMemo(() => {
-    return cloudProducts.length > 0 ? cloudProducts : STARTER_PRODUCTS;
-  }, [cloudProducts]);
+    const base = cloudProducts.length > 0 ? cloudProducts : STARTER_PRODUCTS;
+    return base.map((p) =>
+      customImages[p.id] ? { ...p, imageUrl: customImages[p.id] } : p
+    );
+  }, [cloudProducts, customImages]);
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -255,7 +339,7 @@ function StorefrontApp() {
         },
       ];
     });
-    showToast(`${product.name} (${variant}) কার্টে যুক্ত হয়েছে!`);
+    showToast(`${product.name} (${variant}) ব্যাগে যুক্ত হয়েছে!`);
   };
 
   const handleUpdateQty = (key: string, delta: number) => {
@@ -274,6 +358,7 @@ function StorefrontApp() {
     if (!isAdmin || product.isStarterPreview) return;
     try {
       await deleteDoc(doc(db, 'products', product.id));
+      await deleteDoc(doc(db, 'productImages', product.id)).catch(() => {});
       showToast(`"${product.name}" মুছে ফেলা হয়েছে।`);
       void fetchProducts();
     } catch (err) {
@@ -304,8 +389,8 @@ function StorefrontApp() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <Header
-        storeName={settings.storeName}
-        logoUrl={settings.logoUrl}
+        storeName={effectiveSettings.storeName}
+        logoUrl={effectiveSettings.logoUrl}
         cartCount={cartCount}
         activeCategory={activeCategory}
         isAdmin={isAdmin}
@@ -320,11 +405,11 @@ function StorefrontApp() {
 
       <main className="flex-1">
         <HeroSection
-          storeName={settings.storeName}
-          storeTagline={settings.storeTagline}
-          logoUrl={settings.logoUrl}
-          deliveryInsideDhaka={settings.deliveryInsideDhaka}
-          deliveryOutsideDhaka={settings.deliveryOutsideDhaka}
+          storeName={effectiveSettings.storeName}
+          storeTagline={effectiveSettings.storeTagline}
+          logoUrl={effectiveSettings.logoUrl}
+          deliveryInsideDhaka={effectiveSettings.deliveryInsideDhaka}
+          deliveryOutsideDhaka={effectiveSettings.deliveryOutsideDhaka}
           isAdmin={isAdmin}
           onOpenAdmin={openAdminPanel}
         />
@@ -552,8 +637,8 @@ function StorefrontApp() {
                 অ্যাডমিন প্যানেল
               </button>
             )}
-            <span>সারা বাংলাদেশে ক্যাশ অন ডেলিভারি</span>
-            <span>© ২০২৬ {settings.storeName}</span>
+            <span>শুধুমাত্র অনলাইন পেমেন্ট</span>
+            <span>© ২০২৬ ecohue.com</span>
           </div>
         </div>
       </footer>
@@ -565,7 +650,7 @@ function StorefrontApp() {
         onUpdateQty={handleUpdateQty}
         onRemoveItem={handleRemoveItem}
         onClearCart={() => setCart([])}
-        settings={settings}
+        settings={effectiveSettings}
         user={user}
         onRequestSignIn={() => void handleSignIn()}
       />
@@ -584,11 +669,17 @@ function StorefrontApp() {
         editingProduct={editingProduct}
         allProducts={displayedCatalog}
         cloudProductCount={cloudProducts.length}
-        settings={settings}
+        settings={effectiveSettings}
         onProductsChanged={() => void fetchProducts()}
-        onSettingsSaved={(next) => {
+        onSettingsSaved={(next, uploadedLogoData) => {
           setSettings(next);
-          syncHeadBranding(next);
+          if (uploadedLogoData !== undefined) {
+            setCustomLogo(uploadedLogoData);
+          }
+          syncHeadBranding({
+            ...next,
+            logoUrl: uploadedLogoData ?? customLogo ?? next.logoUrl,
+          });
         }}
         onToast={showToast}
         initialTab={managerTab}
@@ -666,7 +757,7 @@ function StorefrontApp() {
           className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-slate-900 cursor-pointer"
         >
           <ShoppingBag className="w-4 h-4 text-emerald-600" />
-          <span className="tabular-nums">কার্ট ({cartCount})</span>
+          <span className="tabular-nums">ব্যাগ ({cartCount})</span>
         </button>
       </nav>
 

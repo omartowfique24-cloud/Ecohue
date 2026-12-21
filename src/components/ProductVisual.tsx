@@ -170,6 +170,8 @@ export function ProductVisual({
 
   const showImage = Boolean(imageUrl && imageUrl.trim().length > 0 && !failed);
 
+  const isStudioLocal = imageUrl.startsWith('/src/assets/images/');
+
   if (showImage) {
     return (
       <img
@@ -177,7 +179,11 @@ export function ProductVisual({
         alt={alt}
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
-        className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03] ${className}`}
+        className={`w-full h-full transition-transform duration-300 group-hover:scale-[1.03] ${
+          isStudioLocal
+            ? 'object-cover'
+            : 'object-contain bg-white p-1.5'
+        } ${className}`}
       />
     );
   }

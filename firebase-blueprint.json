@@ -32,7 +32,7 @@
         },
         "imageUrl": {
           "type": "string",
-          "maxLength": 500
+          "maxLength": 1500
         },
         "iconKey": {
           "type": "string",
@@ -123,7 +123,7 @@
         },
         "logoUrl": {
           "type": "string",
-          "maxLength": 500
+          "maxLength": 1500
         },
         "whatsappNumber": {
           "type": "string",
@@ -136,6 +136,11 @@
         },
         "deliveryOutsideDhaka": {
           "type": "number"
+        },
+        "paymentNumber": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Merchant bKash/Nagad/Rocket number displayed on payment checkout."
         },
         "updatedBy": {
           "type": "string",
@@ -187,7 +192,17 @@
         },
         "paymentMethod": {
           "type": "string",
-          "enum": ["Cash on Delivery", "bKash", "Nagad"]
+          "enum": ["bKash", "Nagad", "Rocket", "Card"]
+        },
+        "paymentTrxId": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Transaction ID provided by buyer during online-only payment checkout."
+        },
+        "paymentSender": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Sender wallet number or card last 4 digits."
         },
         "itemsSummary": {
           "type": "string",
@@ -231,6 +246,15 @@
           "type": "string",
           "maxLength": 500,
           "description": "Admin-entered external HTTP/HTTPS tracking URL."
+        },
+        "currentLocation": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Current delivery location or hub updated by admin for live tracking."
+        },
+        "supplierDispatched": {
+          "type": "boolean",
+          "description": "True once the admin has forwarded this order to the original company."
         },
         "userId": {
           "type": "string",
@@ -278,12 +302,66 @@
         }
       },
       "required": ["email", "createdAt"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private customer account record created on sign-in; listable and countable ONLY by the Ecohue admin.",
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["displayName", "email", "createdAt", "lastLoginAt"]
+    },
+    "ProductImage": {
+      "title": "ProductImage",
+      "description": "Compressed product photo or store logo uploaded by the Ecohue admin from phone/PC gallery.",
+      "type": "object",
+      "properties": {
+        "imageData": {
+          "type": "string",
+          "maxLength": 160000,
+          "description": "Compressed data:image/(jpeg|webp|png);base64 URI."
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["imageData", "ownerId", "updatedAt"]
     }
   },
   "firestore": {
     "/products/{productId}": {
       "schema": { "$ref": "#/entities/Product" },
       "description": "Publicly readable catalog supporting dropship and affiliate sale modes; ADMIN-ONLY writes."
+    },
+    "/productImages/{imageId}": {
+      "schema": { "$ref": "#/entities/ProductImage" },
+      "description": "Publicly readable uploaded product photos & store logo; ADMIN-ONLY writes."
     },
     "/productMeta/{productId}": {
       "schema": { "$ref": "#/entities/ProductMeta" },
@@ -295,7 +373,11 @@
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
-      "description": "Private customer order records containing PII; created by verified signed-in buyers."
+      "description": "Private customer order records containing PII and payment TrxID; online-only payment."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Registered Ecohue user accounts; strictly self-write, admin-only list/count."
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },

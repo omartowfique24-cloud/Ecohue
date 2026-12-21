@@ -35,12 +35,27 @@ service cloud.firestore {
     }
 
     function isValidUrlOrPath(val) {
-      return val is string && val.size() <= 500 && (
+      return val is string && val.size() <= 1500 && (
         val.size() == 0 ||
         val.matches('^/.*') ||
         val.matches('^https://.*') ||
         val.matches('^http://.*')
       );
+    }
+
+    function isValidProductImage(data) {
+      return data.keys().hasAll(['imageData', 'ownerId', 'updatedAt']) &&
+        data.keys().hasOnly(['imageData', 'ownerId', 'updatedAt']) &&
+        data.imageData is string &&
+        data.imageData.size() >= 20 &&
+        data.imageData.size() <= 160000 &&
+        (
+          data.imageData.matches('^data:image/jpeg;base64,.*') ||
+          data.imageData.matches('^data:image/webp;base64,.*') ||
+          data.imageData.matches('^data:image/png;base64,.*')
+        ) &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.updatedAt is timestamp;
     }
 
     function isValidExternalUrl(val) {
@@ -96,7 +111,8 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'storeName', 'storeTagline', 'logoUrl', 'whatsappNumber',
-          'deliveryInsideDhaka', 'deliveryOutsideDhaka', 'updatedBy', 'updatedAt'
+          'deliveryInsideDhaka', 'deliveryOutsideDhaka', 'paymentNumber',
+          'updatedBy', 'updatedAt'
         ]) &&
         data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 80 &&
         data.storeTagline is string && data.storeTagline.size() <= 180 &&
@@ -105,8 +121,19 @@ service cloud.firestore {
         data.whatsappNumber.matches('^[0-9]+$') &&
         data.deliveryInsideDhaka is number && data.deliveryInsideDhaka >= 0 && data.deliveryInsideDhaka <= 5000 &&
         data.deliveryOutsideDhaka is number && data.deliveryOutsideDhaka >= 0 && data.deliveryOutsideDhaka <= 5000 &&
+        (!('paymentNumber' in data) || (data.paymentNumber is string && data.paymentNumber.size() <= 30)) &&
         data.updatedBy is string && isValidId(data.updatedBy) &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['displayName', 'email', 'createdAt', 'lastLoginAt']) &&
+        data.keys().hasOnly(['displayName', 'email', 'photoURL', 'createdAt', 'lastLoginAt']) &&
+        data.displayName is string && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() <= 200 &&
+        (!('photoURL' in data) || isValidExternalUrl(data.photoURL)) &&
+        data.createdAt is timestamp &&
+        data.lastLoginAt is timestamp;
     }
 
     function isValidOrder(data) {
@@ -117,16 +144,20 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'customerName', 'customerPhone', 'deliveryArea', 'deliveryCharge',
-          'deliveryAddress', 'paymentMethod', 'itemsSummary', 'itemCount',
-          'subtotal', 'total', 'status', 'fulfillmentPartner', 'supplierOrderId',
-          'courierName', 'trackingCode', 'trackingUrl', 'userId', 'createdAt', 'updatedAt'
+          'deliveryAddress', 'paymentMethod', 'paymentTrxId', 'paymentSender',
+          'itemsSummary', 'itemCount', 'subtotal', 'total', 'status',
+          'fulfillmentPartner', 'supplierOrderId', 'courierName',
+          'trackingCode', 'trackingUrl', 'currentLocation', 'supplierDispatched',
+          'userId', 'createdAt', 'updatedAt'
         ]) &&
         data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
         data.customerPhone is string && data.customerPhone.size() >= 6 && data.customerPhone.size() <= 25 &&
         data.deliveryArea in ['inside_dhaka', 'outside_dhaka'] &&
         data.deliveryCharge is number && data.deliveryCharge >= 0 && data.deliveryCharge <= 5000 &&
         data.deliveryAddress is string && data.deliveryAddress.size() >= 4 && data.deliveryAddress.size() <= 400 &&
-        data.paymentMethod in ['Cash on Delivery', 'bKash', 'Nagad'] &&
+        data.paymentMethod in ['bKash', 'Nagad', 'Rocket', 'Card'] &&
+        (!('paymentTrxId' in data) || (data.paymentTrxId is string && data.paymentTrxId.size() <= 60)) &&
+        (!('paymentSender' in data) || (data.paymentSender is string && data.paymentSender.size() <= 30)) &&
         data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 2000 &&
         data.itemCount is number && data.itemCount >= 1 && data.itemCount <= 500 &&
         data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 50000000 &&
@@ -137,6 +168,8 @@ service cloud.firestore {
         (!('courierName' in data) || (data.courierName is string && data.courierName.size() <= 80)) &&
         (!('trackingCode' in data) || (data.trackingCode is string && data.trackingCode.size() <= 80)) &&
         (!('trackingUrl' in data) || isValidExternalUrl(data.trackingUrl)) &&
+        (!('currentLocation' in data) || (data.currentLocation is string && data.currentLocation.size() <= 160)) &&
+        (!('supplierDispatched' in data) || data.supplierDispatched is bool) &&
         data.userId is string && isValidId(data.userId) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -181,6 +214,27 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(productId);
     }
 
+    // --- Uploaded Product Photos & Store Logo (Public Read, ADMIN-ONLY Writes) ---
+    match /productImages/{imageId} {
+      allow list: if true;
+      allow get: if isValidId(imageId);
+
+      allow create: if isAdmin() &&
+        isValidId(imageId) &&
+        isValidProductImage(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(imageId) &&
+        isValidProductImage(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['imageData', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(imageId);
+    }
+
     // --- Private Admin-Only Dropship Cost & Margin Meta ---
     match /productMeta/{productId} {
       allow get, list: if isAdmin();
@@ -221,10 +275,36 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'storeName', 'storeTagline', 'logoUrl', 'whatsappNumber',
-          'deliveryInsideDhaka', 'deliveryOutsideDhaka', 'updatedBy', 'updatedAt'
+          'deliveryInsideDhaka', 'deliveryOutsideDhaka', 'paymentNumber',
+          'updatedBy', 'updatedAt'
         ]);
 
       allow delete: if false;
+    }
+
+    // --- Registered Accounts (Strictly Self-Write, ADMIN-ONLY LIST/COUNT) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isAdmin() || request.auth.uid == userId);
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserAccount(incoming()) &&
+        incoming().email == request.auth.token.email &&
+        incoming().createdAt == request.time &&
+        incoming().lastLoginAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserAccount(incoming()) &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().lastLoginAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'lastLoginAt']);
+
+      allow delete: if isAdmin() && isValidId(userId);
     }
 
     // --- Private Orders (Contains PII; Signed-in Verified Buyers Only) ---
@@ -241,10 +321,14 @@ service cloud.firestore {
         isValidOrder(incoming()) &&
         incoming().userId == request.auth.uid &&
         incoming().status == 'pending' &&
+        incoming().paymentTrxId is string &&
+        incoming().paymentTrxId.size() >= 4 &&
         !('supplierOrderId' in incoming()) &&
         !('courierName' in incoming()) &&
         !('trackingCode' in incoming()) &&
         !('trackingUrl' in incoming()) &&
+        !('currentLocation' in incoming()) &&
+        !('supplierDispatched' in incoming()) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 
@@ -259,7 +343,8 @@ service cloud.firestore {
             isAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'fulfillmentPartner', 'supplierOrderId',
-              'courierName', 'trackingCode', 'trackingUrl', 'updatedAt'
+              'courierName', 'trackingCode', 'trackingUrl',
+              'currentLocation', 'supplierDispatched', 'updatedAt'
             ])
           ) ||
           (

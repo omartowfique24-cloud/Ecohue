@@ -127,16 +127,16 @@ export function Header({
           )}
         </nav>
 
-        {/* Zone 3: 1 primary action (Cart) + mobile menu toggle */}
+        {/* Zone 3: 1 primary action (Bag) + mobile menu toggle */}
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={onOpenCart}
             className="inline-flex items-center gap-2 px-4 py-2 bg-slate-900 hover:bg-emerald-600 text-white text-sm font-semibold rounded-lg transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
-            aria-label="শপিং কার্ট খুলুন"
+            aria-label="শপিং ব্যাগ খুলুন"
           >
             <ShoppingBag className="w-4 h-4 shrink-0" />
-            <span>কার্ট</span>
+            <span>ব্যাগ</span>
             <span className="tabular-nums text-emerald-300 font-bold">
               {cartCount}
             </span>

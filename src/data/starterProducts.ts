@@ -10,6 +10,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   whatsappNumber: '8801700000000',
   deliveryInsideDhaka: 60,
   deliveryOutsideDhaka: 120,
+  paymentNumber: '01700000000',
 };
 
 export interface StudioPhotoOption {

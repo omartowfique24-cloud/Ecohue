@@ -41,7 +41,7 @@ export function ProductCard({
   return (
     <article className="group bg-white border border-slate-200/80 rounded-2xl overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-900/5">
       {/* Uniform 4:3 product image container */}
-      <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100">
+      <div className="relative aspect-[4/3] w-full overflow-hidden bg-white border-b border-slate-100">
         <ProductVisual
           imageUrl={product.imageUrl}
           alt={product.name}
@@ -50,11 +50,11 @@ export function ProductCard({
         />
 
         {isAdmin && !product.isStarterPreview && (
-          <div className="absolute top-3 right-3 flex items-center gap-1.5">
+          <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
             <button
               type="button"
               onClick={() => onEdit?.(product)}
-              className="w-8 h-8 rounded-lg bg-white/95 hover:bg-emerald-600 text-slate-700 hover:text-white border border-slate-200/80 flex items-center justify-center transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-lg bg-white/95 hover:bg-emerald-600 text-slate-700 hover:text-white border border-slate-200/90 shadow-sm flex items-center justify-center transition-colors cursor-pointer"
               aria-label={`${product.name} সম্পাদনা করুন`}
             >
               <Pencil className="w-3.5 h-3.5" />
@@ -62,7 +62,7 @@ export function ProductCard({
             <button
               type="button"
               onClick={() => onDelete?.(product)}
-              className="w-8 h-8 rounded-lg bg-white/95 hover:bg-red-600 text-slate-700 hover:text-white border border-slate-200/80 flex items-center justify-center transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-lg bg-white/95 hover:bg-red-600 text-slate-700 hover:text-white border border-slate-200/90 shadow-sm flex items-center justify-center transition-colors cursor-pointer"
               aria-label={`${product.name} মুছুন`}
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -100,29 +100,17 @@ export function ProductCard({
           {product.name}
         </h3>
 
-        {(product.brandName || (validSourceLink && !isAffiliate)) && (
-          <div className="flex items-center gap-2 text-xs text-slate-500 mb-1.5">
-            {product.brandName && <span className="truncate">{product.brandName}</span>}
-            {product.brandName && validSourceLink && !isAffiliate && (
-              <span aria-hidden="true">·</span>
-            )}
-            {validSourceLink && !isAffiliate && (
-              <a
-                href={product.sourceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-emerald-700 hover:underline font-medium whitespace-nowrap"
-              >
-                <span>উৎস দেখুন</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            )}
-          </div>
+        {product.brandName && (
+          <p className="text-xs font-medium text-slate-500 mb-1.5 truncate">
+            {product.brandName}
+          </p>
         )}
 
-        <p className="text-sm text-slate-600 leading-relaxed line-clamp-2 mb-3.5">
-          {product.description}
-        </p>
+        {product.description.trim().length > 0 && (
+          <p className="text-sm text-slate-600 leading-relaxed line-clamp-2 mb-3.5">
+            {product.description}
+          </p>
+        )}
 
         {/* Interactive variant selection buttons */}
         <div className="flex flex-wrap gap-1.5 mb-4">
@@ -172,7 +160,7 @@ export function ProductCard({
               }`}
             >
               <Plus className="w-4 h-4" />
-              <span>{product.inStock ? 'কার্টে যোগ' : 'নেই'}</span>
+              <span>{product.inStock ? 'ব্যাগে যোগ' : 'নেই'}</span>
             </button>
           )}
         </div>

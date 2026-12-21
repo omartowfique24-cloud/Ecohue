@@ -5,7 +5,7 @@ export type SourcePlatform = 'ecohue' | 'amazon' | 'daraz' | 'alibaba' | 'other'
 export type SourceFilter = 'all' | SourcePlatform;
 export type OrderStatus = 'pending' | 'confirmed' | 'shipped' | 'delivered' | 'cancelled';
 export type DeliveryArea = 'inside_dhaka' | 'outside_dhaka';
-export type PaymentMethod = 'Cash on Delivery' | 'bKash' | 'Nagad';
+export type PaymentMethod = 'bKash' | 'Nagad' | 'Rocket' | 'Card';
 
 export type IconKey =
   | 'tshirt'
@@ -42,6 +42,16 @@ export interface StoreSettings {
   whatsappNumber: string;
   deliveryInsideDhaka: number;
   deliveryOutsideDhaka: number;
+  paymentNumber?: string;
+}
+
+export interface UserAccountRecord {
+  id: string;
+  displayName: string;
+  email: string;
+  photoURL?: string;
+  createdAtMs: number;
+  lastLoginAtMs: number;
 }
 
 export interface CartItem {
@@ -64,6 +74,8 @@ export interface OrderRecord {
   deliveryCharge: number;
   deliveryAddress: string;
   paymentMethod: PaymentMethod;
+  paymentTrxId?: string;
+  paymentSender?: string;
   itemsSummary: string;
   itemCount: number;
   subtotal: number;
@@ -74,6 +86,8 @@ export interface OrderRecord {
   courierName?: string;
   trackingCode?: string;
   trackingUrl?: string;
+  currentLocation?: string;
+  supplierDispatched?: boolean;
   userId: string;
   createdAtMs: number;
 }
@@ -88,11 +102,16 @@ export const LIMITS = {
   VARIANT_LABEL_MAX: 40,
   BRAND_NAME_MAX: 80,
   URL_MAX: 500,
+  IMAGE_URL_MAX: 1500,
   STORE_NAME_MAX: 80,
   STORE_TAGLINE_MAX: 180,
   WHATSAPP_MIN: 6,
   WHATSAPP_MAX: 20,
   DELIVERY_CHARGE_MAX: 5000,
+  PAYMENT_NUMBER_MAX: 30,
+  PAYMENT_TRX_MIN: 4,
+  PAYMENT_TRX_MAX: 60,
+  PAYMENT_SENDER_MAX: 30,
   CUSTOMER_NAME_MAX: 100,
   CUSTOMER_PHONE_MIN: 6,
   CUSTOMER_PHONE_MAX: 25,
@@ -103,6 +122,7 @@ export const LIMITS = {
   SUPPLIER_ORDER_ID_MAX: 80,
   COURIER_NAME_MAX: 80,
   TRACKING_CODE_MAX: 80,
+  CURRENT_LOCATION_MAX: 160,
 } as const;
 
 export const WHATSAPP_PATTERN = /^[0-9]+$/;
@@ -132,9 +152,21 @@ export function platformLabel(platform?: SourcePlatform): string {
 
 export function detectPlatformFromUrl(url: string): SourcePlatform {
   const lower = url.trim().toLowerCase();
-  if (lower.includes('amazon.') || lower.includes('amzn.')) return 'amazon';
-  if (lower.includes('daraz.')) return 'daraz';
-  if (lower.includes('alibaba.') || lower.includes('aliexpress.')) return 'alibaba';
+  if (
+    lower.includes('amazon.') ||
+    lower.includes('amzn.') ||
+    lower.includes('a.co/')
+  ) {
+    return 'amazon';
+  }
+  if (lower.includes('daraz.') || lower.includes('s.daraz.')) return 'daraz';
+  if (
+    lower.includes('alibaba.') ||
+    lower.includes('aliexpress.') ||
+    lower.includes('ali.pub')
+  ) {
+    return 'alibaba';
+  }
   if (lower.startsWith('http://') || lower.startsWith('https://')) return 'other';
   return 'ecohue';
 }
@@ -162,7 +194,7 @@ export function extractTitleHintFromUrl(url: string): string {
 
 export function isValidUrlOrPath(val: string): boolean {
   const trimmed = val.trim();
-  if (trimmed.length > LIMITS.URL_MAX) return false;
+  if (trimmed.length > LIMITS.IMAGE_URL_MAX) return false;
   if (trimmed.length === 0) return true;
   return (
     trimmed.startsWith('/') ||

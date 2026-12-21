@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getCountFromServer,
   getDoc,
   getDocs,
   limit,
@@ -16,9 +17,11 @@ import {
 import {
   Check,
   Copy,
+  CreditCard,
   ExternalLink,
   Globe,
   LogOut,
+  MapPin,
   Package,
   Plus,
   Settings,
@@ -26,9 +29,11 @@ import {
   Sparkles,
   Trash2,
   Truck,
+  Upload,
+  Users,
   X,
 } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   DEFAULT_LOGO_URL,
   ICON_KEY_OPTIONS,
@@ -36,6 +41,7 @@ import {
   STUDIO_PHOTO_GALLERY,
 } from '../data/starterProducts';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { compressImageFile } from '../lib/imageUpload';
 import {
   detectPlatformFromUrl,
   extractTitleHintFromUrl,
@@ -55,10 +61,11 @@ import {
   type SaleMode,
   type SourcePlatform,
   type StoreSettings,
+  type UserAccountRecord,
 } from '../lib/types';
 import { ProductVisual } from './ProductVisual';
 
-export type ManagerTab = 'product' | 'orders' | 'settings';
+export type ManagerTab = 'product' | 'orders' | 'accounts' | 'settings';
 
 interface ProductManagerModalProps {
   open: boolean;
@@ -73,7 +80,7 @@ interface ProductManagerModalProps {
   cloudProductCount: number;
   settings: StoreSettings;
   onProductsChanged: () => void;
-  onSettingsSaved: (next: StoreSettings) => void;
+  onSettingsSaved: (next: StoreSettings, uploadedLogoData?: string) => void;
   onToast: (message: string) => void;
   initialTab?: ManagerTab;
 }
@@ -117,6 +124,8 @@ export function ProductManagerModal({
   const [description, setDescription] = useState('');
   const [variantsInput, setVariantsInput] = useState('M, L, XL');
   const [imageUrl, setImageUrl] = useState('');
+  const [uploadedImageData, setUploadedImageData] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [iconKey, setIconKey] = useState<IconKey>('tshirt');
   const [sourcePlatform, setSourcePlatform] = useState<SourcePlatform>('daraz');
   const [sourceUrl, setSourceUrl] = useState('');
@@ -125,6 +134,8 @@ export function ProductManagerModal({
   const [savingProduct, setSavingProduct] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [productError, setProductError] = useState('');
+  const productFileInputRef = useRef<HTMLInputElement | null>(null);
+  const logoFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Orders state
   const [orders, setOrders] = useState<OrderRecord[]>([]);
@@ -137,13 +148,26 @@ export function ProductManagerModal({
   const [trackCourier, setTrackCourier] = useState('');
   const [trackCode, setTrackCode] = useState('');
   const [trackUrl, setTrackUrl] = useState('');
+  const [trackLocation, setTrackLocation] = useState('');
+  const [trackDispatched, setTrackDispatched] = useState(false);
   const [savingTracking, setSavingTracking] = useState(false);
+
+  // Admin-only Accounts state
+  const [accounts, setAccounts] = useState<UserAccountRecord[]>([]);
+  const [totalAccountCount, setTotalAccountCount] = useState<number | null>(null);
+  const [loadingAccounts, setLoadingAccounts] = useState(false);
+  const [accountsError, setAccountsError] = useState('');
 
   // Settings form state (Admin only)
   const [storeName, setStoreName] = useState(settings.storeName);
   const [storeTagline, setStoreTagline] = useState(settings.storeTagline);
   const [logoUrl, setLogoUrl] = useState(settings.logoUrl);
+  const [uploadedLogoData, setUploadedLogoData] = useState('');
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [whatsappNumber, setWhatsappNumber] = useState(settings.whatsappNumber);
+  const [paymentNumber, setPaymentNumber] = useState(
+    settings.paymentNumber || ''
+  );
   const [insideDhaka, setInsideDhaka] = useState(
     String(settings.deliveryInsideDhaka)
   );
@@ -167,7 +191,13 @@ export function ProductManagerModal({
       setPrice(String(editingProduct.price));
       setDescription(editingProduct.description);
       setVariantsInput(editingProduct.variants.join(', '));
-      setImageUrl(editingProduct.imageUrl);
+      if (editingProduct.imageUrl.startsWith('data:image/')) {
+        setUploadedImageData(editingProduct.imageUrl);
+        setImageUrl('');
+      } else {
+        setUploadedImageData('');
+        setImageUrl(editingProduct.imageUrl);
+      }
       setIconKey(editingProduct.iconKey || 'tshirt');
       setSourcePlatform(editingProduct.sourcePlatform || 'daraz');
       setSourceUrl(editingProduct.sourceUrl || '');
@@ -203,6 +233,7 @@ export function ProductManagerModal({
       setDescription('');
       setVariantsInput('M, L, XL');
       setImageUrl('');
+      setUploadedImageData('');
       setIconKey('tshirt');
       setSourcePlatform('daraz');
       setSourceUrl('');
@@ -216,8 +247,15 @@ export function ProductManagerModal({
     if (!open) return;
     setStoreName(settings.storeName);
     setStoreTagline(settings.storeTagline);
-    setLogoUrl(settings.logoUrl);
+    if (settings.logoUrl.startsWith('data:image/')) {
+      setUploadedLogoData(settings.logoUrl);
+      setLogoUrl(DEFAULT_LOGO_URL);
+    } else {
+      setUploadedLogoData('');
+      setLogoUrl(settings.logoUrl);
+    }
     setWhatsappNumber(settings.whatsappNumber);
+    setPaymentNumber(settings.paymentNumber || '');
     setInsideDhaka(String(settings.deliveryInsideDhaka));
     setOutsideDhaka(String(settings.deliveryOutsideDhaka));
     setSettingsError('');
@@ -251,7 +289,9 @@ export function ProductManagerModal({
                 : 'inside_dhaka',
             deliveryCharge: Number(data.deliveryCharge || 0),
             deliveryAddress: String(data.deliveryAddress || ''),
-            paymentMethod: data.paymentMethod || 'Cash on Delivery',
+            paymentMethod: data.paymentMethod || 'bKash',
+            paymentTrxId: data.paymentTrxId ? String(data.paymentTrxId) : '',
+            paymentSender: data.paymentSender ? String(data.paymentSender) : '',
             itemsSummary: String(data.itemsSummary || ''),
             itemCount: Number(data.itemCount || 0),
             subtotal: Number(data.subtotal || 0),
@@ -266,6 +306,10 @@ export function ProductManagerModal({
             courierName: data.courierName ? String(data.courierName) : '',
             trackingCode: data.trackingCode ? String(data.trackingCode) : '',
             trackingUrl: data.trackingUrl ? String(data.trackingUrl) : '',
+            currentLocation: data.currentLocation
+              ? String(data.currentLocation)
+              : '',
+            supplierDispatched: Boolean(data.supplierDispatched),
             userId: String(data.userId || ''),
             createdAtMs: data.createdAt?.toMillis
               ? data.createdAt.toMillis()
@@ -281,6 +325,44 @@ export function ProductManagerModal({
       }
     };
     void loadOrders();
+  }, [open, activeTab, user, isAdmin]);
+
+  useEffect(() => {
+    if (!open || activeTab !== 'accounts' || !user || !isAdmin) return;
+    const loadAccounts = async () => {
+      setLoadingAccounts(true);
+      setAccountsError('');
+      try {
+        const usersRef = collection(db, 'users');
+        const [countSnap, listSnap] = await Promise.all([
+          getCountFromServer(usersRef),
+          getDocs(query(usersRef, orderBy('createdAt', 'desc'), limit(50))),
+        ]);
+        setTotalAccountCount(countSnap.data().count);
+        const loaded: UserAccountRecord[] = listSnap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            displayName: String(data.displayName || 'Ecohue ক্রেতা'),
+            email: String(data.email || ''),
+            photoURL: data.photoURL ? String(data.photoURL) : '',
+            createdAtMs: data.createdAt?.toMillis
+              ? data.createdAt.toMillis()
+              : Date.now(),
+            lastLoginAtMs: data.lastLoginAt?.toMillis
+              ? data.lastLoginAt.toMillis()
+              : Date.now(),
+          };
+        });
+        setAccounts(loaded);
+      } catch (err) {
+        setAccountsError('অ্যাকাউন্টের তথ্য লোড করতে সমস্যা হয়েছে।');
+        handleFirestoreError(err, OperationType.LIST, 'users');
+      } finally {
+        setLoadingAccounts(false);
+      }
+    };
+    void loadAccounts();
   }, [open, activeTab, user, isAdmin]);
 
   if (!open) return null;
@@ -308,6 +390,50 @@ export function ProductManagerModal({
     }
   };
 
+  const handleProductFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setProductError('');
+    setUploadingPhoto(true);
+    try {
+      const compressed = await compressImageFile(file, {
+        maxWidth: 720,
+        maxHeight: 540,
+      });
+      setUploadedImageData(compressed);
+      setImageUrl('');
+    } catch (err) {
+      setProductError(
+        err instanceof Error ? err.message : 'ছবি আপলোড করতে সমস্যা হয়েছে।'
+      );
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleLogoFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setSettingsError('');
+    setUploadingLogo(true);
+    try {
+      const compressed = await compressImageFile(file, {
+        maxWidth: 320,
+        maxHeight: 320,
+        keepPngAlpha: true,
+      });
+      setUploadedLogoData(compressed);
+    } catch (err) {
+      setSettingsError(
+        err instanceof Error ? err.message : 'লোগো আপলোড করতে সমস্যা হয়েছে।'
+      );
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
   const handleProductSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!user || !isAdmin) return;
@@ -318,7 +444,7 @@ export function ProductManagerModal({
     const parsedCost = costPrice.trim() === '' ? 0 : Number(costPrice);
     const cleanNote = supplierNote.trim().slice(0, 400);
     const cleanDesc = description.trim().slice(0, LIMITS.PRODUCT_DESC_MAX);
-    const cleanImageUrl = imageUrl.trim();
+    const cleanImageUrl = uploadedImageData ? '' : imageUrl.trim();
     const cleanSourceUrl = sourceUrl.trim();
     const cleanBrandName = brandName.trim().slice(0, LIMITS.BRAND_NAME_MAX);
     const parsedVariants = variantsInput
@@ -353,9 +479,9 @@ export function ProductManagerModal({
       );
       return;
     }
-    if (!isValidUrlOrPath(cleanImageUrl)) {
+    if (!uploadedImageData && !isValidUrlOrPath(cleanImageUrl)) {
       setProductError(
-        'ছবির লিংকটি অবশ্যই / অথবা https:// দিয়ে শুরু হতে হবে (সর্বোচ্চ ৫০০ অক্ষর)।'
+        'ছবির লিংকটি অবশ্যই / অথবা https:// দিয়ে শুরু হতে হবে (অথবা সরাসরি ছবি আপলোড করুন)।'
       );
       return;
     }
@@ -413,6 +539,21 @@ export function ProductManagerModal({
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+      }
+
+      // Save or clear uploaded photo in /productImages/{targetId}
+      if (uploadedImageData) {
+        await setDoc(doc(db, 'productImages', targetId), {
+          imageData: uploadedImageData,
+          ownerId: user.uid,
+          updatedAt: serverTimestamp(),
+        });
+      } else if (
+        editingProduct &&
+        !editingProduct.isStarterPreview &&
+        editingProduct.imageUrl.startsWith('data:image/')
+      ) {
+        await deleteDoc(doc(db, 'productImages', targetId)).catch(() => {});
       }
 
       // Store private supplier cost & notes strictly in admin-only /productMeta
@@ -540,6 +681,8 @@ export function ProductManagerModal({
     setTrackCourier(order.courierName || '');
     setTrackCode(order.trackingCode || '');
     setTrackUrl(order.trackingUrl || '');
+    setTrackLocation(order.currentLocation || '');
+    setTrackDispatched(Boolean(order.supplierDispatched));
     setOrdersError('');
   };
 
@@ -557,6 +700,9 @@ export function ProductManagerModal({
     const cleanCourier = trackCourier.trim().slice(0, LIMITS.COURIER_NAME_MAX);
     const cleanCode = trackCode.trim().slice(0, LIMITS.TRACKING_CODE_MAX);
     const cleanUrl = trackUrl.trim();
+    const cleanLocation = trackLocation
+      .trim()
+      .slice(0, LIMITS.CURRENT_LOCATION_MAX);
 
     if (!isValidExternalUrl(cleanUrl)) {
       setOrdersError(
@@ -573,6 +719,8 @@ export function ProductManagerModal({
         courierName: cleanCourier,
         trackingCode: cleanCode,
         trackingUrl: cleanUrl,
+        currentLocation: cleanLocation,
+        supplierDispatched: trackDispatched,
         updatedAt: serverTimestamp(),
       };
       await updateDoc(doc(db, 'orders', orderId), patch);
@@ -586,12 +734,14 @@ export function ProductManagerModal({
                 courierName: cleanCourier,
                 trackingCode: cleanCode,
                 trackingUrl: cleanUrl,
+                currentLocation: cleanLocation,
+                supplierDispatched: trackDispatched,
               }
             : o
         )
       );
       setEditingTrackingId(null);
-      onToast('ডেলিভারি কোম্পানি ও ট্র্যাকিং তথ্য সংরক্ষিত হয়েছে!');
+      onToast('ডেলিভারি লোকেশন ও ট্র্যাকিং তথ্য সংরক্ষিত হয়েছে!');
     } catch (err) {
       setOrdersError('ট্র্যাকিং তথ্য সেভ করা যায়নি।');
       handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
@@ -609,6 +759,7 @@ export function ProductManagerModal({
     const cleanTagline = storeTagline.trim().slice(0, LIMITS.STORE_TAGLINE_MAX);
     const cleanLogo = logoUrl.trim() || DEFAULT_LOGO_URL;
     const cleanWa = whatsappNumber.replace(/[^0-9]/g, '');
+    const cleanPayNum = paymentNumber.trim().slice(0, LIMITS.PAYMENT_NUMBER_MAX);
     const feeIn = Number(insideDhaka);
     const feeOut = Number(outsideDhaka);
 
@@ -649,13 +800,24 @@ export function ProductManagerModal({
         whatsappNumber: cleanWa,
         deliveryInsideDhaka: Math.round(feeIn),
         deliveryOutsideDhaka: Math.round(feeOut),
+        paymentNumber: cleanPayNum,
       };
       await setDoc(doc(db, 'storeSettings', 'main'), {
         ...nextSettings,
         updatedBy: user.uid,
         updatedAt: serverTimestamp(),
       });
-      onSettingsSaved(nextSettings);
+      if (uploadedLogoData) {
+        await setDoc(doc(db, 'productImages', 'store-logo'), {
+          imageData: uploadedLogoData,
+          ownerId: user.uid,
+          updatedAt: serverTimestamp(),
+        });
+        onSettingsSaved(nextSettings, uploadedLogoData);
+      } else {
+        await deleteDoc(doc(db, 'productImages', 'store-logo')).catch(() => {});
+        onSettingsSaved(nextSettings, '');
+      }
       onToast('লোগো ও শপ সেটিংস সংরক্ষিত হয়েছে!');
     } catch (err) {
       setSettingsError('সেটিংস সেভ করতে সমস্যা হয়েছে।');
@@ -789,6 +951,18 @@ export function ProductManagerModal({
                 >
                   <ShoppingBag className="w-4 h-4" />
                   <span>সব অর্ডার</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('accounts')}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    activeTab === 'accounts'
+                      ? 'text-emerald-700 border-emerald-600 bg-white rounded-t-lg'
+                      : 'text-slate-600 border-transparent hover:text-slate-900'
+                  }`}
+                >
+                  <Users className="w-4 h-4" />
+                  <span>অ্যাকাউন্ট</span>
                 </button>
                 <button
                   type="button"
@@ -956,9 +1130,29 @@ export function ProductManagerModal({
                       </label>
                       <select
                         value={category}
-                        onChange={(e) =>
-                          setCategory(e.target.value as ProductCategory)
-                        }
+                        onChange={(e) => {
+                          const nextCat = e.target.value as ProductCategory;
+                          setCategory(nextCat);
+                          const currentTrim = variantsInput.trim();
+                          if (
+                            nextCat === 'electronics' &&
+                            (currentTrim === '' ||
+                              currentTrim === 'M, L, XL' ||
+                              currentTrim === 'M, L, XL, XXL')
+                          ) {
+                            setVariantsInput('White, Black');
+                          } else if (
+                            nextCat === 'clothing' &&
+                            (currentTrim === '' ||
+                              currentTrim === 'White, Black' ||
+                              currentTrim === 'Standard')
+                          ) {
+                            setVariantsInput('M, L, XL');
+                          }
+                          if (!editingProduct) {
+                            setIconKey(nextCat === 'electronics' ? 'earbuds' : 'tshirt');
+                          }
+                        }}
                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
                       >
                         <option value="clothing">পোশাক (Clothing)</option>
@@ -1017,9 +1211,32 @@ export function ProductManagerModal({
                         required
                         value={variantsInput}
                         onChange={(e) => setVariantsInput(e.target.value)}
-                        placeholder="M, L, XL অথবা Black, White"
+                        placeholder={
+                          category === 'electronics'
+                            ? 'White, Black অথবা Standard'
+                            : 'M, L, XL'
+                        }
                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                       />
+                      <div className="flex flex-wrap gap-1.5 mt-1.5">
+                        {(category === 'electronics'
+                          ? ['White, Black', 'Black', 'Standard', '64GB, 128GB']
+                          : ['M, L, XL', 'M, L, XL, XXL', 'Free Size', 'Black, White']
+                        ).map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setVariantsInput(preset)}
+                            className={`px-2 py-0.5 text-[10px] font-semibold rounded border cursor-pointer ${
+                              variantsInput.trim() === preset
+                                ? 'bg-emerald-50 border-emerald-600 text-emerald-800'
+                                : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
                     <div>
@@ -1053,18 +1270,65 @@ export function ProductManagerModal({
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-start">
                     <div className="sm:col-span-2 space-y-3">
+                      {/* Direct photo upload from phone gallery or computer */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          ref={productFileInputRef}
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => void handleProductFileChange(e)}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          disabled={uploadingPhoto}
+                          onClick={() => productFileInputRef.current?.click()}
+                          className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white rounded-lg transition-colors cursor-pointer"
+                        >
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>
+                            {uploadingPhoto
+                              ? 'ছবি প্রসেস হচ্ছে...'
+                              : uploadedImageData
+                              ? 'অন্য ছবি আপলোড করুন'
+                              : 'ফোন / পিসি থেকে ছবি আপলোড'}
+                          </span>
+                        </button>
+                        {(uploadedImageData || imageUrl) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUploadedImageData('');
+                              setImageUrl('');
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 rounded-lg cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>ছবি সরান</span>
+                          </button>
+                        )}
+                      </div>
+
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          ছবির লিংক (URL) — ঐচ্ছিক
+                          অথবা ছবির লিংক (URL) পেস্ট করুন
                         </label>
                         <input
                           type="text"
-                          maxLength={LIMITS.URL_MAX}
+                          maxLength={LIMITS.IMAGE_URL_MAX}
                           value={imageUrl}
-                          onChange={(e) => setImageUrl(e.target.value)}
-                          placeholder="https://... অথবা নিচের গ্যালারি থেকে বেছে নিন"
+                          onChange={(e) => {
+                            setImageUrl(e.target.value);
+                            if (e.target.value.trim()) {
+                              setUploadedImageData('');
+                            }
+                          }}
+                          placeholder="https://... (Daraz/Amazon থেকে ছবির লিংক কপি করে দিন)"
                           className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                         />
+                        <p className="text-[11px] text-slate-500 mt-1">
+                          JPG, PNG বা WebP যেকোনো ছবি আপলোড করলে অটো-কম্প্রেস হয়ে সেভ হবে।
+                        </p>
                       </div>
 
                       <div className="flex flex-wrap gap-1.5">
@@ -1072,9 +1336,12 @@ export function ProductManagerModal({
                           <button
                             key={opt.url}
                             type="button"
-                            onClick={() => setImageUrl(opt.url)}
+                            onClick={() => {
+                              setUploadedImageData('');
+                              setImageUrl(opt.url);
+                            }}
                             className={`px-2.5 py-1 text-xs rounded-md border transition-colors cursor-pointer ${
-                              imageUrl === opt.url
+                              !uploadedImageData && imageUrl === opt.url
                                 ? 'bg-emerald-50 border-emerald-600 text-emerald-800 font-semibold'
                                 : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                             }`}
@@ -1115,7 +1382,7 @@ export function ProductManagerModal({
                       </p>
                       <div className="aspect-[4/3] rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
                         <ProductVisual
-                          imageUrl={imageUrl}
+                          imageUrl={uploadedImageData || imageUrl}
                           alt={name || 'নতুন পণ্য'}
                           category={category}
                           iconKey={iconKey}
@@ -1246,17 +1513,75 @@ export function ProductManagerModal({
                               {order.itemsSummary}
                             </p>
 
-                            {/* Partner delivery & customer tracking info */}
-                            {(order.fulfillmentPartner ||
-                              order.courierName ||
-                              order.trackingCode ||
-                              order.trackingUrl) && (
-                              <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-lg p-2.5 text-xs text-emerald-950 space-y-1.5">
+                            {/* Payment verification details */}
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-700 bg-slate-50 border border-slate-200/70 rounded-lg px-2.5 py-1.5">
+                              <span className="inline-flex items-center gap-1 font-semibold text-slate-900">
+                                <CreditCard className="w-3.5 h-3.5 text-emerald-600" />
+                                <span>পেমেন্ট: {order.paymentMethod}</span>
+                              </span>
+                              {order.paymentTrxId && (
+                                <span className="font-mono">
+                                  TrxID: <strong>{order.paymentTrxId}</strong>
+                                </span>
+                              )}
+                              {order.paymentSender && (
+                                <span className="tabular-nums">
+                                  প্রেরক: {order.paymentSender}
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Visual delivery progress timeline & live location tracker */}
+                            {order.status !== 'cancelled' && (
+                              <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-lg p-3 text-xs text-emerald-950 space-y-2.5">
+                                <div className="grid grid-cols-4 gap-1 text-center">
+                                  {[
+                                    { label: 'অর্ডার গৃহীত', done: true },
+                                    {
+                                      label: 'কোম্পানিতে পাঠানো',
+                                      done:
+                                        Boolean(order.supplierDispatched) ||
+                                        order.status === 'confirmed' ||
+                                        order.status === 'shipped' ||
+                                        order.status === 'delivered',
+                                    },
+                                    {
+                                      label: 'পথে আছে',
+                                      done:
+                                        order.status === 'shipped' ||
+                                        order.status === 'delivered',
+                                    },
+                                    {
+                                      label: 'ডেলিভারড',
+                                      done: order.status === 'delivered',
+                                    },
+                                  ].map((step) => (
+                                    <div key={step.label} className="space-y-1">
+                                      <div
+                                        className={`h-1.5 rounded-full ${
+                                          step.done
+                                            ? 'bg-emerald-600'
+                                            : 'bg-emerald-200/80'
+                                        }`}
+                                      />
+                                      <p
+                                        className={`text-[10px] font-semibold leading-tight ${
+                                          step.done
+                                            ? 'text-emerald-900'
+                                            : 'text-slate-500'
+                                        }`}
+                                      >
+                                        {step.label}
+                                      </p>
+                                    </div>
+                                  ))}
+                                </div>
+
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-800">
                                     <Truck className="w-3.5 h-3.5 shrink-0" />
                                     <span>
-                                      ডেলিভারি করবে:{' '}
+                                      ডেলিভারি কোম্পানি:{' '}
                                       {order.fulfillmentPartner || 'পার্টনার কোম্পানি'}
                                       {order.courierName
                                         ? ` (${order.courierName})`
@@ -1271,14 +1596,41 @@ export function ProductManagerModal({
                                         rel="noopener noreferrer"
                                         className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
                                       >
-                                        <span>ডেলিভারি ট্র্যাক করুন</span>
+                                        <span>লাইভ ট্র্যাক</span>
                                         <ExternalLink className="w-3 h-3" />
                                       </a>
                                     )}
                                 </div>
+
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-emerald-900/90">
+                                  <span className="inline-flex items-center gap-1">
+                                    <MapPin className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                                    <span>
+                                      বর্তমান লোকেশন:{' '}
+                                      <strong>
+                                        {order.currentLocation ||
+                                          (order.supplierDispatched
+                                            ? 'মূল কোম্পানিতে প্রসেসিং চলছে'
+                                            : 'পেমেন্ট যাচাই ও প্রক্রিয়াধীন')}
+                                      </strong>
+                                    </span>
+                                  </span>
+                                  <a
+                                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                                      order.currentLocation || order.deliveryAddress
+                                    )}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline whitespace-nowrap"
+                                  >
+                                    <span>ম্যাপে দেখুন</span>
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                </div>
+
                                 {(order.trackingCode ||
                                   (isAdmin && order.supplierOrderId)) && (
-                                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-emerald-900/90 tabular-nums">
+                                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-emerald-900/90 tabular-nums pt-0.5 border-t border-emerald-200/70">
                                     {order.trackingCode && (
                                       <span>
                                         ট্র্যাকিং কোড:{' '}
@@ -1289,7 +1641,7 @@ export function ProductManagerModal({
                                     )}
                                     {isAdmin && order.supplierOrderId && (
                                       <span>
-                                        সাপ্লায়ার অর্ডার নং:{' '}
+                                        কোম্পানি অর্ডার নং:{' '}
                                         <strong className="font-mono">
                                           {order.supplierOrderId}
                                         </strong>
@@ -1300,7 +1652,7 @@ export function ProductManagerModal({
                               </div>
                             )}
 
-                            {/* Admin dropship fulfillment actions: copy address, supplier links, tracking editor */}
+                            {/* Admin dropship fulfillment actions: copy address, supplier links, dispatch & location tracking editor */}
                             {isAdmin && (
                               <div className="space-y-2 pt-0.5">
                                 <div className="flex flex-wrap items-center gap-2">
@@ -1319,7 +1671,7 @@ export function ProductManagerModal({
                                     ) : (
                                       <>
                                         <Copy className="w-3 h-3" />
-                                        <span>ঠিকানা কপি (সাপ্লায়ারে দিন)</span>
+                                        <span>ঠিকানা কপি (কোম্পানিতে দিন)</span>
                                       </>
                                     )}
                                   </button>
@@ -1328,11 +1680,11 @@ export function ProductManagerModal({
                                     onClick={() => openTrackingEditor(order)}
                                     className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-white text-slate-700 border border-slate-300 rounded-md hover:border-emerald-600 hover:text-emerald-700 transition-colors cursor-pointer"
                                   >
-                                    <Truck className="w-3 h-3" />
+                                    <MapPin className="w-3 h-3" />
                                     <span>
                                       {editingTrackingId === order.id
                                         ? 'ট্র্যাকিং ফর্ম বন্ধ'
-                                        : 'সাপ্লায়ার ট্র্যাকিং দিন'}
+                                        : 'লোকেশন ও ট্র্যাকিং দিন'}
                                     </span>
                                   </button>
                                   {suppliers.map((sup) => (
@@ -1344,8 +1696,7 @@ export function ProductManagerModal({
                                       className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md hover:bg-emerald-100"
                                     >
                                       <span>
-                                        {platformLabel(sup.sourcePlatform)} ·{' '}
-                                        {sup.name.slice(0, 20)}
+                                        {platformLabel(sup.sourcePlatform)}-এ পাঠান
                                       </span>
                                       <ExternalLink className="w-3 h-3" />
                                     </a>
@@ -1359,6 +1710,29 @@ export function ProductManagerModal({
                                     }
                                     className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5"
                                   >
+                                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-900 cursor-pointer">
+                                      <input
+                                        type="checkbox"
+                                        checked={trackDispatched}
+                                        onChange={(e) =>
+                                          setTrackDispatched(e.target.checked)
+                                        }
+                                        className="w-4 h-4 accent-emerald-600 rounded"
+                                      />
+                                      <span>
+                                        মূল কোম্পানিতে অর্ডার পাঠানো হয়েছে
+                                      </span>
+                                    </label>
+                                    <input
+                                      type="text"
+                                      maxLength={LIMITS.CURRENT_LOCATION_MAX}
+                                      value={trackLocation}
+                                      onChange={(e) =>
+                                        setTrackLocation(e.target.value)
+                                      }
+                                      placeholder="বর্তমান ডেলিভারি লোকেশন (যেমন: ঢাকা সেন্ট্রাল হাব, উত্তরা সেক্টর ৭)"
+                                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                                    />
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                       <input
                                         type="text"
@@ -1377,7 +1751,7 @@ export function ProductManagerModal({
                                         onChange={(e) =>
                                           setTrackSupplierOrderId(e.target.value)
                                         }
-                                        placeholder="সাপ্লায়ার অর্ডার আইডি (শুধু আপনি দেখবেন)"
+                                        placeholder="কোম্পানি অর্ডার আইডি (শুধু আপনি দেখবেন)"
                                         className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
                                       />
                                       <input
@@ -1434,7 +1808,7 @@ export function ProductManagerModal({
 
                             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                               <span className="truncate max-w-sm">
-                                {order.deliveryAddress} · {order.paymentMethod}
+                                {order.deliveryAddress}
                               </span>
                               <span className="font-bold text-emerald-700 tabular-nums text-sm">
                                 মোট: {formatBDT(order.total)}
@@ -1443,6 +1817,90 @@ export function ProductManagerModal({
                           </div>
                         );
                       })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB: Registered Accounts (STRICTLY ADMIN ONLY) */}
+              {isAdmin && activeTab === 'accounts' && (
+                <div className="space-y-4">
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex items-center justify-between gap-4">
+                    <div>
+                      <p className="text-xs font-semibold text-emerald-800">
+                        ecohue.com — শুধুমাত্র আপনি দেখতে পারবেন
+                      </p>
+                      <h3 className="text-lg font-bold text-slate-900 mt-0.5">
+                        মোট নিবন্ধিত অ্যাকাউন্ট
+                      </h3>
+                    </div>
+                    <div className="text-3xl font-extrabold text-emerald-700 tabular-nums">
+                      {loadingAccounts
+                        ? '...'
+                        : totalAccountCount ?? accounts.length}
+                    </div>
+                  </div>
+
+                  {accountsError && (
+                    <p className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                      {accountsError}
+                    </p>
+                  )}
+
+                  {loadingAccounts ? (
+                    <p className="py-10 text-center text-sm text-slate-500">
+                      অ্যাকাউন্টের তালিকা লোড হচ্ছে...
+                    </p>
+                  ) : accounts.length === 0 ? (
+                    <div className="py-12 text-center text-slate-500">
+                      <Users className="w-10 h-10 mx-auto text-slate-300 mb-2" />
+                      <p className="text-sm font-medium text-slate-700">
+                        এখনো কোনো অ্যাকাউন্ট নথিভুক্ত হয়নি।
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl bg-white overflow-hidden">
+                      {accounts.map((acc) => (
+                        <div
+                          key={acc.id}
+                          className="p-3.5 flex items-center justify-between gap-3"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            {acc.photoURL ? (
+                              <img
+                                src={acc.photoURL}
+                                alt={acc.displayName}
+                                referrerPolicy="no-referrer"
+                                className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
+                              />
+                            ) : (
+                              <div className="w-9 h-9 rounded-full bg-emerald-100 text-emerald-800 font-bold text-sm flex items-center justify-center shrink-0">
+                                {acc.displayName.charAt(0).toUpperCase()}
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-slate-900 truncate">
+                                {acc.displayName}
+                              </p>
+                              <p className="text-xs text-slate-500 truncate">
+                                {acc.email}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="text-right text-[11px] text-slate-500 shrink-0 tabular-nums">
+                            <p>
+                              যুক্ত:{' '}
+                              {new Date(acc.createdAtMs).toLocaleDateString('bn-BD')}
+                            </p>
+                            <p className="text-slate-400">
+                              শেষ লগ ইন:{' '}
+                              {new Date(acc.lastLoginAtMs).toLocaleDateString(
+                                'bn-BD'
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -1459,36 +1917,64 @@ export function ProductManagerModal({
 
                   <div className="flex items-center gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
                     <img
-                      src={logoUrl || DEFAULT_LOGO_URL}
+                      src={uploadedLogoData || logoUrl || DEFAULT_LOGO_URL}
                       alt="লোগো প্রিভিউ"
                       referrerPolicy="no-referrer"
                       className="w-16 h-16 rounded-xl object-contain bg-white border border-slate-200 p-1 shrink-0"
                     />
-                    <div className="min-w-0 flex-1">
-                      <h4 className="text-sm font-bold text-slate-900">
-                        URL লোগো (Favicon) ও অ্যাপ লোগো
-                      </h4>
-                      <p className="text-xs text-slate-600 mt-0.5">
-                        এই লোগোটি ব্রাউজার ট্যাব (URL আইকন), হেডার, ফুটার ও অ্যাপ আইকনে দেখানো হয়।
-                      </p>
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div>
+                        <h4 className="text-sm font-bold text-slate-900">
+                          URL লোগো (Favicon) ও অ্যাপ লোগো
+                        </h4>
+                        <p className="text-xs text-slate-600 mt-0.5">
+                          ফোন/পিসি থেকে সরাসরি লোগো আপলোড করুন অথবা নিচে লিংক দিন।
+                        </p>
+                      </div>
+                      <input
+                        ref={logoFileInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => void handleLogoFileChange(e)}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={uploadingLogo}
+                        onClick={() => logoFileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white rounded-lg cursor-pointer"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>
+                          {uploadingLogo ? 'প্রসেস হচ্ছে...' : 'লোগো আপলোড করুন'}
+                        </span>
+                      </button>
                     </div>
                   </div>
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      লোগো ইমেজ URL
+                      অথবা লোগো ইমেজ URL
                     </label>
                     <input
                       type="text"
-                      maxLength={LIMITS.URL_MAX}
+                      maxLength={LIMITS.IMAGE_URL_MAX}
                       value={logoUrl}
-                      onChange={(e) => setLogoUrl(e.target.value)}
+                      onChange={(e) => {
+                        setLogoUrl(e.target.value);
+                        if (e.target.value.trim()) {
+                          setUploadedLogoData('');
+                        }
+                      }}
                       placeholder="/assets/aistudio/image_df55d068.png"
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                     />
                     <button
                       type="button"
-                      onClick={() => setLogoUrl(DEFAULT_LOGO_URL)}
+                      onClick={() => {
+                        setUploadedLogoData('');
+                        setLogoUrl(DEFAULT_LOGO_URL);
+                      }}
                       className="mt-1.5 text-xs font-semibold text-emerald-700 hover:underline cursor-pointer"
                     >
                       ডিফল্ট Ecohue লোগো ব্যবহার করুন
@@ -1523,6 +2009,20 @@ export function ProductManagerModal({
                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
                       />
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      পেমেন্ট নম্বর (bKash / Nagad / Rocket)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={LIMITS.PAYMENT_NUMBER_MAX}
+                      value={paymentNumber}
+                      onChange={(e) => setPaymentNumber(e.target.value)}
+                      placeholder="01XXXXXXXXX"
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
+                    />
                   </div>
 
                   <div>
