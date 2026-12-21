@@ -1,5 +1,6 @@
 import {
   onAuthStateChanged,
+  sendEmailVerification,
   signInWithPopup,
   signOut,
   type User,
@@ -29,6 +30,7 @@ import {
   User as UserIcon,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AuthModal, type AuthModalMode } from './components/AuthModal';
 import { CartDrawer } from './components/CartDrawer';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
@@ -81,6 +83,10 @@ function StorefrontApp() {
   const [authReady, setAuthReady] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('login');
+  const [verifyingEmail, setVerifyingEmail] = useState(false);
+  const [, setAuthTick] = useState(0);
 
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
   const [customLogo, setCustomLogo] = useState<string>('');
@@ -117,52 +123,54 @@ function StorefrontApp() {
     return () => window.clearTimeout(timer);
   }, [toastMsg]);
 
+  const upsertUserAccount = useCallback((currentUser: User) => {
+    if (!currentUser.emailVerified || !currentUser.email) return;
+    const userRef = doc(db, 'users', currentUser.uid);
+    void getDoc(userRef)
+      .then((snap) => {
+        const cleanName = (currentUser.displayName || 'Ecohue ক্রেতা').slice(
+          0,
+          120
+        );
+        const cleanEmail = currentUser.email!.slice(0, 200);
+        const cleanPhoto =
+          currentUser.photoURL &&
+          (currentUser.photoURL.startsWith('https://') ||
+            currentUser.photoURL.startsWith('http://'))
+            ? currentUser.photoURL.slice(0, 500)
+            : '';
+
+        if (snap.exists()) {
+          return updateDoc(userRef, {
+            displayName: cleanName,
+            ...(cleanPhoto ? { photoURL: cleanPhoto } : {}),
+            lastLoginAt: serverTimestamp(),
+          });
+        }
+        return setDoc(userRef, {
+          displayName: cleanName,
+          email: cleanEmail,
+          ...(cleanPhoto ? { photoURL: cleanPhoto } : {}),
+          createdAt: serverTimestamp(),
+          lastLoginAt: serverTimestamp(),
+        });
+      })
+      .catch(() => {
+        // Do not block storefront rendering if user tracking fails
+      });
+  }, []);
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setAuthReady(true);
       if (currentUser) {
         setAuthError('');
-      }
-
-      if (currentUser && currentUser.emailVerified && currentUser.email) {
-        const userRef = doc(db, 'users', currentUser.uid);
-        void getDoc(userRef)
-          .then((snap) => {
-            const cleanName = (currentUser.displayName || 'Ecohue ক্রেতা').slice(
-              0,
-              120
-            );
-            const cleanEmail = currentUser.email!.slice(0, 200);
-            const cleanPhoto =
-              currentUser.photoURL &&
-              (currentUser.photoURL.startsWith('https://') ||
-                currentUser.photoURL.startsWith('http://'))
-                ? currentUser.photoURL.slice(0, 500)
-                : '';
-
-            if (snap.exists()) {
-              return updateDoc(userRef, {
-                displayName: cleanName,
-                ...(cleanPhoto ? { photoURL: cleanPhoto } : {}),
-                lastLoginAt: serverTimestamp(),
-              });
-            }
-            return setDoc(userRef, {
-              displayName: cleanName,
-              email: cleanEmail,
-              ...(cleanPhoto ? { photoURL: cleanPhoto } : {}),
-              createdAt: serverTimestamp(),
-              lastLoginAt: serverTimestamp(),
-            });
-          })
-          .catch(() => {
-            // Do not block storefront rendering if user tracking fails
-          });
+        upsertUserAccount(currentUser);
       }
     });
     return unsubscribe;
-  }, []);
+  }, [upsertUserAccount]);
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -308,8 +316,14 @@ function StorefrontApp() {
     [cart]
   );
 
-  const handleSignIn = async () => {
-    if (signingIn) return;
+  const openAuthModal = (mode: AuthModalMode = 'login') => {
+    setAuthError('');
+    setAuthModalMode(mode);
+    setAuthModalOpen(true);
+  };
+
+  const handleGoogleSignIn = async (): Promise<boolean> => {
+    if (signingIn) return false;
     setSigningIn(true);
     setAuthError('');
     try {
@@ -317,6 +331,7 @@ function StorefrontApp() {
       const result = await signInWithPopup(auth, googleProvider);
       const email = result.user.email || '';
       showToast(email ? `${email} দিয়ে লগ ইন হয়েছে!` : 'সফলভাবে লগ ইন হয়েছে!');
+      return true;
     } catch (err) {
       const formatted = formatAuthErrorBn(err);
       if (!formatted.ignore) {
@@ -324,8 +339,44 @@ function StorefrontApp() {
         setAuthError(formatted.message);
         showToast(formatted.message);
       }
+      return false;
     } finally {
       setSigningIn(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!auth.currentUser || verifyingEmail) return;
+    setVerifyingEmail(true);
+    try {
+      await sendEmailVerification(auth.currentUser);
+      showToast('ভেরিফিকেশন ইমেইল আবার পাঠানো হয়েছে! ইনবক্স/Spam দেখুন।');
+    } catch (err) {
+      showToast(formatAuthErrorBn(err).message);
+    } finally {
+      setVerifyingEmail(false);
+    }
+  };
+
+  const handleCheckVerification = async () => {
+    if (!auth.currentUser || verifyingEmail) return;
+    setVerifyingEmail(true);
+    try {
+      await auth.currentUser.reload();
+      await auth.currentUser.getIdToken(true);
+      const refreshed = auth.currentUser;
+      setUser(refreshed);
+      setAuthTick((n) => n + 1);
+      if (refreshed?.emailVerified) {
+        upsertUserAccount(refreshed);
+        showToast('ইমেইল সফলভাবে ভেরিফাই হয়েছে! এখন অর্ডার করতে পারবেন।');
+      } else {
+        showToast('ইমেইল এখনো ভেরিফাই হয়নি। ইনবক্স/Spam-এর লিংকে ক্লিক করুন।');
+      }
+    } catch (err) {
+      showToast(formatAuthErrorBn(err).message);
+    } finally {
+      setVerifyingEmail(false);
     }
   };
 
@@ -419,7 +470,7 @@ function StorefrontApp() {
         onOpenAdmin={openAdminPanel}
         onOpenOrders={openOrdersPanel}
         onOpenStudio={() => setStudioOpen(true)}
-        onSignIn={() => void handleSignIn()}
+        onSignIn={() => openAuthModal('login')}
       />
 
       <main className="flex-1">
@@ -480,7 +531,7 @@ function StorefrontApp() {
                     if (user) {
                       openOrdersPanel();
                     } else {
-                      void handleSignIn();
+                      openAuthModal('login');
                     }
                   }}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
@@ -642,7 +693,7 @@ function StorefrontApp() {
           <div className="flex flex-wrap items-center justify-center gap-5 text-xs text-slate-400">
             <button
               type="button"
-              onClick={user ? openOrdersPanel : () => void handleSignIn()}
+              onClick={user ? openOrdersPanel : () => openAuthModal('login')}
               className="hover:text-white transition-colors cursor-pointer"
             >
               {user ? 'আমার অর্ডার' : 'সাইন আপ / লগ ইন'}
@@ -676,7 +727,10 @@ function StorefrontApp() {
         user={user}
         signingIn={signingIn}
         authError={authError}
-        onRequestSignIn={() => void handleSignIn()}
+        verifyingEmail={verifyingEmail}
+        onRequestSignIn={() => openAuthModal('login')}
+        onResendVerification={() => void handleResendVerification()}
+        onCheckVerification={() => void handleCheckVerification()}
       />
 
       <ProductManagerModal
@@ -691,8 +745,11 @@ function StorefrontApp() {
         authLoading={!authReady}
         signingIn={signingIn}
         authError={authError}
-        onSignIn={() => void handleSignIn()}
+        verifyingEmail={verifyingEmail}
+        onSignIn={() => openAuthModal('login')}
         onSignOut={() => void handleSignOut()}
+        onResendVerification={() => void handleResendVerification()}
+        onCheckVerification={() => void handleCheckVerification()}
         editingProduct={editingProduct}
         allProducts={displayedCatalog}
         cloudProductCount={cloudProducts.length}
@@ -710,6 +767,21 @@ function StorefrontApp() {
         }}
         onToast={showToast}
         initialTab={managerTab}
+      />
+
+      <AuthModal
+        open={authModalOpen}
+        initialMode={authModalMode}
+        storeName={effectiveSettings.storeName}
+        logoUrl={effectiveSettings.logoUrl}
+        signingInGoogle={signingIn}
+        externalError={authError}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setAuthError('');
+        }}
+        onGoogleSignIn={handleGoogleSignIn}
+        onEmailAuthSuccess={(msg) => showToast(msg)}
       />
 
       <SvgLayerStudioModal
@@ -772,7 +844,7 @@ function StorefrontApp() {
         </button>
         <button
           type="button"
-          onClick={user ? openOrdersPanel : () => void handleSignIn()}
+          onClick={user ? openOrdersPanel : () => openAuthModal('login')}
           className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-slate-500 cursor-pointer"
         >
           <ClipboardList className="w-4 h-4" />

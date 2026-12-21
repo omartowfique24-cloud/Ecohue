@@ -75,8 +75,11 @@ interface ProductManagerModalProps {
   authLoading: boolean;
   signingIn?: boolean;
   authError?: string;
+  verifyingEmail?: boolean;
   onSignIn: () => void;
   onSignOut: () => void;
+  onResendVerification?: () => void;
+  onCheckVerification?: () => void;
   editingProduct: Product | null;
   allProducts: Product[];
   cloudProductCount: number;
@@ -103,8 +106,11 @@ export function ProductManagerModal({
   authLoading,
   signingIn = false,
   authError = '',
+  verifyingEmail = false,
   onSignIn,
   onSignOut,
+  onResendVerification,
+  onCheckVerification,
   editingProduct,
   allProducts,
   cloudProductCount,
@@ -931,6 +937,34 @@ export function ProductManagerModal({
           </div>
         )}
 
+        {user && !user.emailVerified && (
+          <div className="px-5 pt-3">
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-xs text-amber-950 leading-relaxed">
+                <strong>ইমেইল ভেরিফাই বাকি:</strong> অর্ডার করতে <strong>{user.email}</strong>-এ পাঠানো লিংকে ক্লিক করুন (Spam ফোল্ডারও দেখুন)।
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={onCheckVerification}
+                  disabled={verifyingEmail}
+                  className="px-3 py-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white rounded-lg cursor-pointer whitespace-nowrap"
+                >
+                  {verifyingEmail ? 'হচ্ছে...' : 'চেক করুন'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onResendVerification}
+                  disabled={verifyingEmail}
+                  className="px-3 py-1.5 text-xs font-semibold bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 rounded-lg cursor-pointer whitespace-nowrap disabled:opacity-60"
+                >
+                  আবার পাঠান
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Auth Gate */}
         {authLoading ? (
           <div className="p-12 text-center text-sm text-slate-500">
@@ -948,7 +982,7 @@ export function ProductManagerModal({
               সাইন আপ বা লগ ইন করুন
             </h3>
             <p className="text-sm text-slate-600 max-w-md mx-auto mb-5 leading-relaxed">
-              Google অ্যাকাউন্ট দিয়ে এক ক্লিকেই সাইন আপ বা লগ ইন করে অর্ডার করতে ও আপনার অর্ডারের অবস্থা দেখতে পারবেন।
+              Google অ্যাকাউন্ট অথবা Ecohue-তে নতুন ইমেইল ও পাসওয়ার্ড অ্যাকাউন্ট খুলে অর্ডার করতে পারবেন।
             </p>
             {authError && (
               <p
@@ -967,7 +1001,7 @@ export function ProductManagerModal({
               <span>
                 {signingIn
                   ? 'লগ ইন হচ্ছে...'
-                  : 'Google দিয়ে সাইন আপ / লগ ইন করুন'}
+                  : 'Google বা নতুন অ্যাকাউন্ট দিয়ে লগ ইন করুন'}
               </span>
             </button>
           </div>

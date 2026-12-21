@@ -37,7 +37,10 @@ interface CartDrawerProps {
   user: User | null;
   signingIn?: boolean;
   authError?: string;
+  verifyingEmail?: boolean;
   onRequestSignIn: () => void;
+  onResendVerification?: () => void;
+  onCheckVerification?: () => void;
 }
 
 interface CompletedOrder {
@@ -61,7 +64,10 @@ export function CartDrawer({
   user,
   signingIn = false,
   authError = '',
+  verifyingEmail = false,
   onRequestSignIn,
+  onResendVerification,
+  onCheckVerification,
 }: CartDrawerProps) {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -430,7 +436,7 @@ export function CartDrawer({
                       অর্ডার করতে সাইন আপ / লগ ইন করুন
                     </h3>
                     <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                      নিরাপদ অর্ডার ও ট্র্যাকিংয়ের জন্য শুধুমাত্র লগ ইন করা ক্রেতারা অর্ডার কনফার্ম করতে পারবেন। এক ক্লিকে Google দিয়ে সাইন আপ বা লগ ইন করুন।
+                      নিরাপদ অর্ডার ও ট্র্যাকিংয়ের জন্য Google অথবা Ecohue-তে নতুন ইমেইল অ্যাকাউন্ট খুলে লগ ইন করুন।
                     </p>
                   </div>
                   {authError && (
@@ -449,8 +455,37 @@ export function CartDrawer({
                   >
                     {signingIn
                       ? 'লগ ইন হচ্ছে...'
-                      : 'Google দিয়ে সাইন আপ / লগ ইন করুন'}
+                      : 'Google বা নতুন অ্যাকাউন্ট দিয়ে লগ ইন করুন'}
                   </button>
+                </div>
+              ) : !user.emailVerified ? (
+                <div className="mt-5 p-5 rounded-xl border border-amber-200 bg-amber-50/80 text-center space-y-3">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">
+                      ইমেইল ভেরিফাই করুন
+                    </h3>
+                    <p className="text-xs text-slate-700 mt-1 leading-relaxed">
+                      অর্ডার কনফার্ম করার আগে <strong>{user.email}</strong>-এ পাঠানো ভেরিফিকেশন লিংকে ক্লিক করুন (Spam ফোল্ডারও দেখুন)।
+                    </p>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={onCheckVerification}
+                      disabled={verifyingEmail}
+                      className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white text-xs font-bold rounded-lg transition-colors cursor-pointer"
+                    >
+                      {verifyingEmail ? 'যাচাই হচ্ছে...' : 'ভেরিফাই করেছি — চেক করুন'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onResendVerification}
+                      disabled={verifyingEmail}
+                      className="w-full py-2 bg-white hover:bg-slate-50 border border-amber-300 text-amber-900 text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-60"
+                    >
+                      ভেরিফিকেশন ইমেইল আবার পাঠান
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <form

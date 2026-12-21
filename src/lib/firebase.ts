@@ -46,7 +46,35 @@ export function formatAuthErrorBn(err: unknown): {
       return {
         code,
         message:
-          'Firebase Console-এ Google Sign-In চালু নেই। Authentication → Sign-in method থেকে Google চালু করুন।',
+          'Firebase Console-এ এই লগ ইন পদ্ধতিটি চালু নেই। Authentication → Sign-in method থেকে Google এবং Email/Password চালু করুন।',
+      };
+    case 'auth/email-already-in-use':
+      return {
+        code,
+        message:
+          'এই ইমেইল দিয়ে আগে থেকেই অ্যাকাউন্ট খোলা আছে। অনুগ্রহ করে "লগ ইন" ট্যাব থেকে প্রবেশ করুন।',
+      };
+    case 'auth/invalid-email':
+      return {
+        code,
+        message: 'সঠিক ইমেইল ঠিকানা লিখুন (যেমন: name@gmail.com)।',
+      };
+    case 'auth/weak-password':
+      return {
+        code,
+        message: 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।',
+      };
+    case 'auth/missing-password':
+      return {
+        code,
+        message: 'অনুগ্রহ করে পাসওয়ার্ড লিখুন।',
+      };
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return {
+        code,
+        message: 'ইমেইল অথবা পাসওয়ার্ড সঠিক নয়। নতুন হলে "নতুন অ্যাকাউন্ট" থেকে সাইন আপ করুন।',
       };
     case 'auth/account-exists-with-different-credential':
       return {
