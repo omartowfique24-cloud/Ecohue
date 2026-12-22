@@ -731,6 +731,10 @@ function StorefrontApp() {
         onRequestSignIn={() => openAuthModal('login')}
         onResendVerification={() => void handleResendVerification()}
         onCheckVerification={() => void handleCheckVerification()}
+        onOpenOrders={() => {
+          setCartOpen(false);
+          openOrdersPanel();
+        }}
       />
 
       <ProductManagerModal

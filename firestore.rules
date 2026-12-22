@@ -148,6 +148,7 @@ service cloud.firestore {
           'itemsSummary', 'itemCount', 'subtotal', 'total', 'status',
           'fulfillmentPartner', 'supplierOrderId', 'courierName',
           'trackingCode', 'trackingUrl', 'currentLocation', 'supplierDispatched',
+          'deliveryOtp', 'otpVerified',
           'userId', 'createdAt', 'updatedAt'
         ]) &&
         data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
@@ -170,6 +171,8 @@ service cloud.firestore {
         (!('trackingUrl' in data) || isValidExternalUrl(data.trackingUrl)) &&
         (!('currentLocation' in data) || (data.currentLocation is string && data.currentLocation.size() <= 160)) &&
         (!('supplierDispatched' in data) || data.supplierDispatched is bool) &&
+        (!('deliveryOtp' in data) || (data.deliveryOtp is string && data.deliveryOtp.size() <= 10)) &&
+        (!('otpVerified' in data) || data.otpVerified is bool) &&
         data.userId is string && isValidId(data.userId) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -331,6 +334,8 @@ service cloud.firestore {
         !('trackingUrl' in incoming()) &&
         !('currentLocation' in incoming()) &&
         !('supplierDispatched' in incoming()) &&
+        !('deliveryOtp' in incoming()) &&
+        !('otpVerified' in incoming()) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 
@@ -346,7 +351,8 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'fulfillmentPartner', 'supplierOrderId',
               'courierName', 'trackingCode', 'trackingUrl',
-              'currentLocation', 'supplierDispatched', 'updatedAt'
+              'currentLocation', 'supplierDispatched',
+              'deliveryOtp', 'otpVerified', 'updatedAt'
             ])
           ) ||
           (

@@ -7,6 +7,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -24,7 +25,9 @@ import {
   MapPin,
   Package,
   Plus,
+  Send,
   Settings,
+  ShieldCheck,
   ShoppingBag,
   Sparkles,
   Trash2,
@@ -46,9 +49,12 @@ import {
   detectPlatformFromUrl,
   extractTitleHintFromUrl,
   formatBDT,
+  formatOrderRef,
+  generateDeliveryOtp,
   isValidExternalUrl,
   isValidUrlOrPath,
   LIMITS,
+  normalizeBdPhoneForWa,
   paymentMethodLabelBn,
   platformLabel,
   SOURCE_PLATFORMS,
@@ -162,6 +168,9 @@ export function ProductManagerModal({
   const [trackLocation, setTrackLocation] = useState('');
   const [trackDispatched, setTrackDispatched] = useState(false);
   const [savingTracking, setSavingTracking] = useState(false);
+  const [otpInputByOrder, setOtpInputByOrder] = useState<Record<string, string>>({});
+  const [otpErrorByOrder, setOtpErrorByOrder] = useState<Record<string, string>>({});
+  const [otpBusyOrderId, setOtpBusyOrderId] = useState<string | null>(null);
 
   // Admin-only Accounts state
   const [accounts, setAccounts] = useState<UserAccountRecord[]>([]);
@@ -282,15 +291,16 @@ export function ProductManagerModal({
 
   useEffect(() => {
     if (!open || activeTab !== 'orders' || !user) return;
-    const loadOrders = async () => {
-      setLoadingOrders(true);
-      setOrdersError('');
-      try {
-        const colRef = collection(db, 'orders');
-        const q = isAdmin
-          ? query(colRef, orderBy('createdAt', 'desc'), limit(50))
-          : query(colRef, where('userId', '==', user.uid), limit(50));
-        const snap = await getDocs(q);
+    setLoadingOrders(true);
+    setOrdersError('');
+    const colRef = collection(db, 'orders');
+    const q = isAdmin
+      ? query(colRef, orderBy('createdAt', 'desc'), limit(50))
+      : query(colRef, where('userId', '==', user.uid), limit(50));
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snap) => {
         const loaded: OrderRecord[] = snap.docs.map((d) => {
           const data = d.data();
           return {
@@ -324,6 +334,8 @@ export function ProductManagerModal({
               ? String(data.currentLocation)
               : '',
             supplierDispatched: Boolean(data.supplierDispatched),
+            deliveryOtp: data.deliveryOtp ? String(data.deliveryOtp) : '',
+            otpVerified: Boolean(data.otpVerified),
             userId: String(data.userId || ''),
             createdAtMs: data.createdAt?.toMillis
               ? data.createdAt.toMillis()
@@ -334,14 +346,16 @@ export function ProductManagerModal({
           loaded.sort((a, b) => b.createdAtMs - a.createdAtMs);
         }
         setOrders(loaded);
-      } catch (err) {
-        setOrdersError('অর্ডার তালিকা লোড করতে সমস্যা হয়েছে।');
-        handleFirestoreError(err, OperationType.LIST, 'orders');
-      } finally {
         setLoadingOrders(false);
+      },
+      (err) => {
+        setOrdersError('অর্ডার তালিকা লোড করতে সমস্যা হয়েছে।');
+        setLoadingOrders(false);
+        handleFirestoreError(err, OperationType.LIST, 'orders');
       }
-    };
-    void loadOrders();
+    );
+
+    return () => unsubscribe();
   }, [open, activeTab, user, isAdmin]);
 
   useEffect(() => {
@@ -642,17 +656,125 @@ export function ProductManagerModal({
     nextStatus: OrderStatus
   ) => {
     try {
+      const targetOrder = orders.find((o) => o.id === orderId);
+      const shouldAutoOtp =
+        isAdmin &&
+        nextStatus === 'shipped' &&
+        targetOrder &&
+        !targetOrder.deliveryOtp;
+      const generatedOtp = shouldAutoOtp ? generateDeliveryOtp() : undefined;
+
       await updateDoc(doc(db, 'orders', orderId), {
         status: nextStatus,
+        ...(generatedOtp ? { deliveryOtp: generatedOtp, otpVerified: false } : {}),
         updatedAt: serverTimestamp(),
       });
       setOrders((prev) =>
-        prev.map((o) => (o.id === orderId ? { ...o, status: nextStatus } : o))
+        prev.map((o) =>
+          o.id === orderId
+            ? {
+                ...o,
+                status: nextStatus,
+                ...(generatedOtp
+                  ? { deliveryOtp: generatedOtp, otpVerified: false }
+                  : {}),
+              }
+            : o
+        )
       );
-      onToast(`অর্ডার স্ট্যাটাস "${statusLabelBn(nextStatus)}" করা হয়েছে।`);
+      if (generatedOtp) {
+        onToast(
+          `অর্ডার "শিপড" হয়েছে এবং ডেলিভারি OTP (${generatedOtp}) তৈরি হয়েছে!`
+        );
+      } else {
+        onToast(`অর্ডার স্ট্যাটাস "${statusLabelBn(nextStatus)}" করা হয়েছে।`);
+      }
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
     }
+  };
+
+  const handleGenerateOtp = async (orderId: string) => {
+    if (!isAdmin) return;
+    setOtpBusyOrderId(orderId);
+    setOtpErrorByOrder((prev) => ({ ...prev, [orderId]: '' }));
+    try {
+      const otp = generateDeliveryOtp();
+      await updateDoc(doc(db, 'orders', orderId), {
+        deliveryOtp: otp,
+        otpVerified: false,
+        updatedAt: serverTimestamp(),
+      });
+      onToast(`নতুন ডেলিভারি OTP তৈরি হয়েছে: ${otp}`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
+    } finally {
+      setOtpBusyOrderId(null);
+    }
+  };
+
+  const handleVerifyDeliveryOtp = async (order: OrderRecord) => {
+    if (!isAdmin || !order.deliveryOtp) return;
+    const entered = (otpInputByOrder[order.id] || '').trim();
+    if (entered !== order.deliveryOtp) {
+      setOtpErrorByOrder((prev) => ({
+        ...prev,
+        [order.id]: 'OTP কোডটি মিলেনি। ক্রেতার কাছ থেকে সঠিক ৬ সংখ্যার OTP নিন।',
+      }));
+      return;
+    }
+    setOtpBusyOrderId(order.id);
+    setOtpErrorByOrder((prev) => ({ ...prev, [order.id]: '' }));
+    try {
+      await updateDoc(doc(db, 'orders', order.id), {
+        status: 'delivered',
+        otpVerified: true,
+        updatedAt: serverTimestamp(),
+      });
+      setOtpInputByOrder((prev) => ({ ...prev, [order.id]: '' }));
+      onToast('OTP যাচাই সফল! অর্ডারটি ডেলিভারড হিসেবে সংরক্ষিত হয়েছে।');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `orders/${order.id}`);
+    } finally {
+      setOtpBusyOrderId(null);
+    }
+  };
+
+  const buildCustomerOrderWaUrl = (order: OrderRecord) => {
+    const waPhone = normalizeBdPhoneForWa(order.customerPhone);
+    const ref = formatOrderRef(order.id);
+    const areaText =
+      order.deliveryArea === 'inside_dhaka'
+        ? `ঢাকার ভেতরে (ডেলিভারি চার্জ ${formatBDT(order.deliveryCharge)})`
+        : `ঢাকার বাইরে (ডেলিভারি চার্জ ${formatBDT(order.deliveryCharge)})`;
+    const isCOD = order.paymentMethod === 'COD';
+    const message =
+      `${isCOD ? 'নতুন ক্যাশ অন ডেলিভারি অর্ডার' : 'নতুন অর্ডার কনফার্মেশন'} — ${settings.storeName} (${ref})\n\n` +
+      `মূল কোম্পানি (ডেলিভারি): ${order.fulfillmentPartner || settings.storeName}\n` +
+      `ক্রেতার নাম: ${order.customerName}\n` +
+      `মোবাইল: ${order.customerPhone}\n` +
+      `ঠিকানা: ${order.deliveryAddress}\n` +
+      `এলাকা: ${areaText}\n` +
+      `পেমেন্ট: ${paymentMethodLabelBn(order.paymentMethod)}\n` +
+      (order.paymentTrxId ? `TrxID: ${order.paymentTrxId}\n` : '') +
+      `\nঅর্ডারকৃত পণ্য:\n${order.itemsSummary}\n\n` +
+      `সাবটোটাল: ${formatBDT(order.subtotal)}\n` +
+      `ডেলিভারি চার্জ: ${formatBDT(order.deliveryCharge)}\n` +
+      `${isCOD ? 'প্রদেয় মোট' : 'সর্বমোট পেইড'}: ${formatBDT(order.total)}` +
+      (order.deliveryOtp ? `\n\nডেলিভারি OTP: ${order.deliveryOtp}` : '');
+    return `https://wa.me/${waPhone}?text=${encodeURIComponent(message)}`;
+  };
+
+  const buildCustomerOtpWaUrl = (order: OrderRecord) => {
+    const waPhone = normalizeBdPhoneForWa(order.customerPhone);
+    const ref = formatOrderRef(order.id);
+    const message =
+      `Ecohue ডেলিভারি OTP — অর্ডার ${ref}\n\n` +
+      `প্রিয় ${order.customerName},\n` +
+      `আপনার অর্ডারটি ডেলিভারির জন্য প্রস্তুত। পণ্য হাতে পাওয়ার পর ডেলিভারি ম্যানকে এই OTP কোডটি দিন:\n\n` +
+      `OTP: ${order.deliveryOtp}\n\n` +
+      `ধন্যবাদ — ${settings.storeName}`;
+    return `https://wa.me/${waPhone}?text=${encodeURIComponent(message)}`;
   };
 
   const handleDeleteOrder = async (orderId: string) => {
@@ -1530,11 +1652,14 @@ export function ProductManagerModal({
                             className="border border-slate-200 rounded-xl p-4 bg-white space-y-2.5"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="text-sm">
+                              <div className="text-sm flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                                <span className="font-mono text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                  {formatOrderRef(order.id)}
+                                </span>
                                 <span className="font-bold text-slate-900">
                                   {order.customerName}
                                 </span>
-                                <span className="mx-1.5 text-slate-300">·</span>
+                                <span className="text-slate-300">·</span>
                                 <span className="text-slate-600 tabular-nums">
                                   {order.customerPhone}
                                 </span>
@@ -1731,13 +1856,74 @@ export function ProductManagerModal({
                                     )}
                                   </div>
                                 )}
+
+                                {/* Delivery OTP display (live to customer & admin) */}
+                                {order.otpVerified ? (
+                                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800 pt-1 border-t border-emerald-200/70">
+                                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                                    <span>OTP যাচাইকৃত ডেলিভারি সম্পন্ন হয়েছে</span>
+                                  </div>
+                                ) : order.deliveryOtp ? (
+                                  <div className="bg-amber-50 border border-amber-300 rounded-lg p-2.5 text-xs text-amber-950 space-y-1">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <span className="inline-flex items-center gap-1.5 font-semibold">
+                                        <ShieldCheck className="w-3.5 h-3.5 text-amber-700" />
+                                        <span>ডেলিভারি OTP:</span>
+                                      </span>
+                                      <span className="font-mono text-base font-extrabold tracking-widest text-slate-900 bg-white px-2.5 py-0.5 rounded border border-amber-300">
+                                        {order.deliveryOtp}
+                                      </span>
+                                    </div>
+                                    <p className="text-[11px] text-amber-900/90">
+                                      {isAdmin
+                                        ? 'ক্রেতাকে WhatsApp-এ OTP পাঠান এবং ডেলিভারির সময় ক্রেতার কাছ থেকে এই কোড মিলিয়ে নিন।'
+                                        : 'পণ্য হাতে পাওয়ার পর এই OTP কোডটি ডেলিভারি ম্যানকে দিন।'}
+                                    </p>
+                                  </div>
+                                ) : null}
                               </div>
                             )}
 
-                            {/* Admin dropship fulfillment actions: copy address, supplier links, dispatch & location tracking editor */}
+                            {/* Admin dropship fulfillment actions: send order & OTP to customer, copy address, supplier links, tracking editor */}
                             {isAdmin && (
                               <div className="space-y-2 pt-0.5">
                                 <div className="flex flex-wrap items-center gap-2">
+                                  <a
+                                    href={buildCustomerOrderWaUrl(order)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-emerald-600 text-white rounded-md hover:bg-emerald-700 transition-colors"
+                                  >
+                                    <Send className="w-3 h-3" />
+                                    <span>ক্রেতাকে অর্ডার পাঠান</span>
+                                  </a>
+
+                                  {order.status !== 'cancelled' &&
+                                    order.status !== 'delivered' &&
+                                    (!order.deliveryOtp ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void handleGenerateOtp(order.id)
+                                        }
+                                        disabled={otpBusyOrderId === order.id}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-amber-500 text-white rounded-md hover:bg-amber-600 transition-colors cursor-pointer disabled:opacity-60"
+                                      >
+                                        <ShieldCheck className="w-3 h-3" />
+                                        <span>OTP তৈরি করুন</span>
+                                      </button>
+                                    ) : (
+                                      <a
+                                        href={buildCustomerOtpWaUrl(order)}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-amber-50 text-amber-900 border border-amber-300 rounded-md hover:bg-amber-100 transition-colors"
+                                      >
+                                        <Send className="w-3 h-3" />
+                                        <span>WhatsApp-এ OTP পাঠান</span>
+                                      </a>
+                                    ))}
+
                                   <button
                                     type="button"
                                     onClick={() =>
@@ -1784,6 +1970,43 @@ export function ProductManagerModal({
                                     </a>
                                   ))}
                                 </div>
+
+                                {order.deliveryOtp &&
+                                  !order.otpVerified &&
+                                  order.status !== 'cancelled' &&
+                                  order.status !== 'delivered' && (
+                                    <div className="flex flex-wrap items-center gap-2 bg-amber-50/70 border border-amber-200 rounded-lg p-2">
+                                      <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        maxLength={10}
+                                        value={otpInputByOrder[order.id] || ''}
+                                        onChange={(e) =>
+                                          setOtpInputByOrder((prev) => ({
+                                            ...prev,
+                                            [order.id]: e.target.value,
+                                          }))
+                                        }
+                                        placeholder="ক্রেতার OTP লিখুন"
+                                        className="flex-1 min-w-[140px] px-2.5 py-1 text-xs font-mono bg-white border border-amber-300 rounded-md"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void handleVerifyDeliveryOtp(order)
+                                        }
+                                        disabled={otpBusyOrderId === order.id}
+                                        className="px-3 py-1 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-md cursor-pointer disabled:opacity-60"
+                                      >
+                                        OTP যাচাই করে ডেলিভারড করুন
+                                      </button>
+                                      {otpErrorByOrder[order.id] && (
+                                        <p className="w-full text-[11px] font-medium text-red-700">
+                                          {otpErrorByOrder[order.id]}
+                                        </p>
+                                      )}
+                                    </div>
+                                  )}
 
                                 {editingTrackingId === order.id && (
                                   <form

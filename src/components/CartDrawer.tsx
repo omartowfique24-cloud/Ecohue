@@ -5,8 +5,8 @@ import {
   CheckCircle2,
   Copy,
   CreditCard,
-  ExternalLink,
   Lock,
+  MapPin,
   Minus,
   Plus,
   ShoppingBag,
@@ -17,6 +17,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   formatBDT,
+  formatOrderRef,
   LIMITS,
   paymentMethodLabelBn,
   platformLabel,
@@ -42,11 +43,11 @@ interface CartDrawerProps {
   onRequestSignIn: () => void;
   onResendVerification?: () => void;
   onCheckVerification?: () => void;
+  onOpenOrders?: () => void;
 }
 
 interface CompletedOrder {
   orderRef: string;
-  whatsappUrl: string;
   total: number;
   customerName: string;
   paymentMethod: PaymentMethod;
@@ -69,6 +70,7 @@ export function CartDrawer({
   onRequestSignIn,
   onResendVerification,
   onCheckVerification,
+  onOpenOrders,
 }: CartDrawerProps) {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -161,11 +163,6 @@ export function CartDrawer({
       .join('\n')
       .slice(0, LIMITS.ITEMS_SUMMARY_MAX);
 
-    const areaText =
-      deliveryArea === 'inside_dhaka'
-        ? `ঢাকার ভেতরে (ডেলিভারি চার্জ ${formatBDT(deliveryCharge)})`
-        : `ঢাকার বাইরে (ডেলিভারি চার্জ ${formatBDT(deliveryCharge)})`;
-
     setSubmitting(true);
     try {
       const docRef = await addDoc(collection(db, 'orders'), {
@@ -187,33 +184,10 @@ export function CartDrawer({
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      const orderRef = `EC-${docRef.id.slice(0, 6).toUpperCase()}`;
-
-      const whatsappMessage =
-        `${isCOD ? 'নতুন ক্যাশ অন ডেলিভারি অর্ডার' : 'নতুন পেইড অর্ডার'} — ${settings.storeName} (${orderRef})\n\n` +
-        `মূল কোম্পানি (ডেলিভারি): ${fulfillmentPartner}\n` +
-        `ক্রেতার নাম: ${cleanName}\n` +
-        `ইমেইল: ${user.email || ''}\n` +
-        `মোবাইল: ${cleanPhone}\n` +
-        `ঠিকানা: ${cleanAddress}\n` +
-        `এলাকা: ${areaText}\n` +
-        `পেমেন্ট: ${paymentMethodLabelBn(paymentMethod)}\n` +
-        (cleanTrxId ? `TrxID: ${cleanTrxId}\n` : '') +
-        (cleanSender ? `প্রেরক: ${cleanSender}\n` : '') +
-        `\nঅর্ডারকৃত পণ্য:\n${itemLines}\n\n` +
-        `সাবটোটাল: ${formatBDT(subtotal)}\n` +
-        `ডেলিভারি চার্জ: ${formatBDT(deliveryCharge)}\n` +
-        `${isCOD ? 'প্রদেয় মোট' : 'সর্বমোট পেইড'}: ${formatBDT(total)}`;
-
-      const cleanWa =
-        settings.whatsappNumber.replace(/[^0-9]/g, '') || '8801700000000';
-      const whatsappUrl = `https://wa.me/${cleanWa}?text=${encodeURIComponent(
-        whatsappMessage
-      )}`;
+      const orderRef = formatOrderRef(docRef.id);
 
       setReceipt({
         orderRef,
-        whatsappUrl,
         total,
         customerName: cleanName,
         paymentMethod,
@@ -326,19 +300,23 @@ export function CartDrawer({
                 </div>
               </div>
 
-              <a
-                href={receipt.whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-lg transition-colors mb-3"
-              >
-                <span>
-                  {receipt.paymentMethod === 'COD'
-                    ? 'WhatsApp-এ অর্ডার নিশ্চিত করুন'
-                    : 'WhatsApp-এ পেমেন্ট নিশ্চিত করুন'}
-                </span>
-                <ExternalLink className="w-4 h-4" />
-              </a>
+              <p className="text-xs text-slate-600 bg-emerald-50/70 border border-emerald-200/80 rounded-lg px-3 py-2.5 mb-4 leading-relaxed">
+                আমাদের অ্যাডমিন শীঘ্রই আপনার অর্ডার নিশ্চিত করে বিস্তারিত ও ডেলিভারির সময় <strong>OTP</strong> পাঠাবেন। আপনি নিচের বাটনে ক্লিক করে অর্ডারের লাইভ লোকেশন ও স্ট্যাটাস দেখতে পারবেন।
+              </p>
+
+              {onOpenOrders && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleClose();
+                    onOpenOrders();
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-lg transition-colors mb-3 cursor-pointer"
+                >
+                  <MapPin className="w-4 h-4" />
+                  <span>অর্ডারের লাইভ ট্র্যাকিং দেখুন</span>
+                </button>
+              )}
 
               <button
                 type="button"

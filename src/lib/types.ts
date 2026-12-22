@@ -88,6 +88,8 @@ export interface OrderRecord {
   trackingUrl?: string;
   currentLocation?: string;
   supplierDispatched?: boolean;
+  deliveryOtp?: string;
+  otpVerified?: boolean;
   userId: string;
   createdAtMs: number;
 }
@@ -244,6 +246,24 @@ export function paymentMethodLabelBn(method: PaymentMethod | string): string {
     default:
       return String(method);
   }
+}
+
+export function formatOrderRef(orderId: string): string {
+  return `EC-${orderId.slice(0, 6).toUpperCase()}`;
+}
+
+export function normalizeBdPhoneForWa(phone: string): string {
+  const digits = phone.replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('880')) return digits;
+  if (digits.startsWith('01')) return `88${digits}`;
+  return digits;
+}
+
+export function generateDeliveryOtp(): string {
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  return String(100000 + (arr[0] % 900000));
 }
 
 export function formatBDT(amount: number): string {

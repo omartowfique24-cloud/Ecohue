@@ -256,6 +256,15 @@
           "type": "boolean",
           "description": "True once the admin has forwarded this order to the original company."
         },
+        "deliveryOtp": {
+          "type": "string",
+          "maxLength": 10,
+          "description": "Admin-generated 6-digit delivery confirmation OTP shown to the buyer and verified on delivery."
+        },
+        "otpVerified": {
+          "type": "boolean",
+          "description": "True once the delivery OTP has been verified by admin upon delivery."
+        },
         "userId": {
           "type": "string",
           "maxLength": 128,
