@@ -26,7 +26,7 @@ export default defineConfig(() => {
           description:
             'পোশাক ও আধুনিক ইলেকট্রনিক্সের অনলাইন শপ — Amazon, Daraz ও Alibaba কালেকশনসহ।',
           theme_color: '#059669',
-          background_color: '#f8fafc',
+          background_color: '#059669',
           display: 'standalone',
           orientation: 'portrait',
           start_url: '/',

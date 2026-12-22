@@ -12,6 +12,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -19,6 +20,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import {
+  AlertTriangle,
   ClipboardList,
   Headphones,
   Home,
@@ -29,11 +31,11 @@ import {
   ShoppingBag,
   User as UserIcon,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthModal, type AuthModalMode } from './components/AuthModal';
 import { CartDrawer } from './components/CartDrawer';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { Header } from './components/Header';
+import { Header, type CancelAlertItem } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ProductCard } from './components/ProductCard';
@@ -53,25 +55,83 @@ import {
   handleFirestoreError,
   OperationType,
 } from './lib/firebase';
-import type {
-  CartItem,
-  CategoryFilter,
-  IconKey,
-  Product,
-  SaleMode,
-  SourceFilter,
-  SourcePlatform,
-  StoreSettings,
+import {
+  formatOrderRef,
+  type CartItem,
+  type CategoryFilter,
+  type IconKey,
+  type Product,
+  type SaleMode,
+  type SourceFilter,
+  type SourcePlatform,
+  type StoreSettings,
 } from './lib/types';
+
+const LEGACY_DEFAULT_LOGO = '/assets/aistudio/image_df55d068.png';
+const SEEN_CANCELLED_STORAGE_KEY = 'ecohue_admin_seen_cancelled_v1';
+
+function readSeenCancelledIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(SEEN_CANCELLED_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((v): v is string => typeof v === 'string'))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function saveSeenCancelledIds(ids: Set<string>) {
+  try {
+    const recent = Array.from(ids).slice(-200);
+    localStorage.setItem(SEEN_CANCELLED_STORAGE_KEY, JSON.stringify(recent));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function playCancelAlertChime() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(660, now);
+    osc.frequency.setValueAtTime(520, now + 0.14);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.36);
+  } catch {
+    // Browser autoplay policies may block sound before interaction
+  }
+}
+
+function resolveLogoUrl(url?: string, customLogo?: string): string {
+  if (customLogo) return customLogo;
+  if (!url || url === LEGACY_DEFAULT_LOGO) return '/pwa-192x192.png';
+  return url;
+}
 
 function syncHeadBranding(settings: StoreSettings) {
   document.title = `${settings.storeName} — পোশাক ও ইলেকট্রনিক্স অনলাইন শপ`;
+  const resolved = resolveLogoUrl(settings.logoUrl);
   const iconLinks = document.querySelectorAll<HTMLLinkElement>(
     'link[rel="icon"], link[rel="shortcut icon"]'
   );
   iconLinks.forEach((link) => {
-    if (settings.logoUrl && settings.logoUrl !== '/assets/aistudio/image_df55d068.png') {
-      link.href = settings.logoUrl;
+    if (resolved && resolved !== '/pwa-192x192.png') {
+      link.href = resolved;
     } else {
       link.href = '/favicon.png';
     }
@@ -104,10 +164,23 @@ function StorefrontApp() {
 
   const [managerOpen, setManagerOpen] = useState(false);
   const [managerTab, setManagerTab] = useState<ManagerTab>('orders');
+  const [orderInitialFilter, setOrderInitialFilter] = useState('');
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [studioOpen, setStudioOpen] = useState(false);
 
   const [toastMsg, setToastMsg] = useState('');
+
+  // Admin real-time cancellation notification state
+  const [cancelAlerts, setCancelAlerts] = useState<CancelAlertItem[]>([]);
+  const [notifPermission, setNotifPermission] = useState<
+    NotificationPermission | 'unsupported'
+  >(() =>
+    typeof window !== 'undefined' && 'Notification' in window
+      ? Notification.permission
+      : 'unsupported'
+  );
+  const seenCancelledRef = useRef<Set<string>>(readSeenCancelledIds());
+  const prevCancelledLiveRef = useRef<Set<string> | null>(null);
 
   const isAdmin = Boolean(
     user && user.emailVerified && user.email?.toLowerCase() === ADMIN_EMAIL
@@ -284,10 +357,137 @@ function StorefrontApp() {
     void fetchProducts();
   }, [fetchProducts]);
 
+  useEffect(() => {
+    if (!authReady || !isAdmin || !user) {
+      setCancelAlerts([]);
+      prevCancelledLiveRef.current = null;
+      return;
+    }
+    const q = query(
+      collection(db, 'orders'),
+      orderBy('createdAt', 'desc'),
+      limit(50)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const cancelledNow: CancelAlertItem[] = [];
+        const currentCancelledIds = new Set<string>();
+
+        snap.docs.forEach((d) => {
+          const data = d.data();
+          if (data.status === 'cancelled') {
+            currentCancelledIds.add(d.id);
+            const createdAtMs =
+              data.createdAt && typeof data.createdAt.toMillis === 'function'
+                ? data.createdAt.toMillis()
+                : Date.now();
+            if (!seenCancelledRef.current.has(d.id)) {
+              cancelledNow.push({
+                id: d.id,
+                customerName: String(data.customerName || 'ক্রেতা'),
+                customerPhone: String(data.customerPhone || ''),
+                total: Number(data.total || 0),
+                createdAtMs,
+              });
+            }
+          }
+        });
+
+        setCancelAlerts(cancelledNow);
+
+        // Fire live chime + toast + OS notification only for newly cancelled orders after initial load
+        if (prevCancelledLiveRef.current !== null) {
+          const newlyCancelled = cancelledNow.filter(
+            (item) => !prevCancelledLiveRef.current!.has(item.id)
+          );
+          if (newlyCancelled.length > 0) {
+            const first = newlyCancelled[0];
+            const ref = formatOrderRef(first.id);
+            const msg = `অর্ডার বাতিল: ${first.customerName} (${ref})`;
+            playCancelAlertChime();
+            showToast(msg);
+
+            if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+              const title = 'Ecohue — অর্ডার বাতিল হয়েছে!';
+              const body = `${first.customerName} (${first.customerPhone}) · অর্ডার ${ref}`;
+              if ('serviceWorker' in navigator) {
+                void navigator.serviceWorker.ready
+                  .then((reg) =>
+                    reg.showNotification(title, {
+                      body,
+                      icon: '/pwa-192x192.png',
+                      badge: '/favicon.png',
+                      tag: `cancel-${first.id}`,
+                    })
+                  )
+                  .catch(() => {
+                    try {
+                      new Notification(title, { body, icon: '/pwa-192x192.png' });
+                    } catch {
+                      // Ignore
+                    }
+                  });
+              } else {
+                try {
+                  new Notification(title, { body, icon: '/pwa-192x192.png' });
+                } catch {
+                  // Ignore
+                }
+              }
+            }
+          }
+        }
+        prevCancelledLiveRef.current = currentCancelledIds;
+      },
+      () => {
+        // Ignore background alert listener error gracefully
+      }
+    );
+    return () => unsub();
+  }, [authReady, isAdmin, user, showToast]);
+
+  const handleEnableBrowserNotifications = useCallback(async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      setNotifPermission('unsupported');
+      showToast('এই ব্রাউজারে নোটিফিকেশন সাপোর্ট করে না।');
+      return;
+    }
+    try {
+      const perm = await Notification.requestPermission();
+      setNotifPermission(perm);
+      if (perm === 'granted') {
+        showToast('অর্ডার বাতিলের ব্রাউজার নোটিফিকেশন চালু হয়েছে!');
+      } else if (perm === 'denied') {
+        showToast('নোটিফিকেশন অনুমতি বন্ধ করা হয়েছে।');
+      }
+    } catch {
+      showToast('নোটিফিকেশন চালু করা যায়নি।');
+    }
+  }, [showToast]);
+
+  const handleMarkAllAlertsRead = useCallback(() => {
+    setCancelAlerts((prev) => {
+      prev.forEach((a) => seenCancelledRef.current.add(a.id));
+      saveSeenCancelledIds(seenCancelledRef.current);
+      return [];
+    });
+  }, []);
+
+  const handleViewCancelledOrder = useCallback((orderId: string) => {
+    seenCancelledRef.current.add(orderId);
+    saveSeenCancelledIds(seenCancelledRef.current);
+    setCancelAlerts((prev) => prev.filter((a) => a.id !== orderId));
+    setEditingProduct(null);
+    setOrderInitialFilter(formatOrderRef(orderId));
+    setManagerTab('orders');
+    setManagerOpen(true);
+  }, []);
+
   const effectiveSettings = useMemo<StoreSettings>(
     () => ({
       ...settings,
-      logoUrl: customLogo || settings.logoUrl,
+      logoUrl: resolveLogoUrl(settings.logoUrl, customLogo),
     }),
     [settings, customLogo]
   );
@@ -468,13 +668,57 @@ function StorefrontApp() {
         activeCategory={activeCategory}
         isAdmin={isAdmin}
         isSignedIn={Boolean(user)}
+        cancelAlerts={cancelAlerts}
+        notificationPermission={notifPermission}
+        onEnableBrowserNotifications={() => void handleEnableBrowserNotifications()}
+        onViewCancelledOrder={handleViewCancelledOrder}
+        onMarkAllAlertsRead={handleMarkAllAlertsRead}
         onSelectCategory={setActiveCategory}
         onOpenCart={() => setCartOpen(true)}
-        onOpenAdmin={openAdminPanel}
-        onOpenOrders={openOrdersPanel}
+        onOpenAdmin={() => {
+          setOrderInitialFilter('');
+          openAdminPanel();
+        }}
+        onOpenOrders={() => {
+          setOrderInitialFilter('');
+          openOrdersPanel();
+        }}
         onOpenStudio={() => setStudioOpen(true)}
         onSignIn={() => openAuthModal('login')}
       />
+
+      {isAdmin && cancelAlerts.length > 0 && (
+        <div
+          role="alert"
+          className="bg-red-600 text-white px-4 py-2.5 text-xs sm:text-sm"
+        >
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-semibold min-w-0">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span className="truncate">
+                {cancelAlerts.length}টি অর্ডার বাতিল হয়েছে — {cancelAlerts[0].customerName} (
+                {formatOrderRef(cancelAlerts[0].id)})
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleViewCancelledOrder(cancelAlerts[0].id)}
+                className="px-3 py-1 rounded-md bg-white text-red-700 text-xs font-bold hover:bg-red-50 transition-colors cursor-pointer"
+              >
+                অর্ডার দেখুন
+              </button>
+              <button
+                type="button"
+                onClick={handleMarkAllAlertsRead}
+                className="px-2.5 py-1 rounded-md bg-red-700/80 text-white text-xs font-semibold hover:bg-red-800 transition-colors cursor-pointer"
+              >
+                ঠিক আছে
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <main className="flex-1">
         <HeroSection
@@ -675,10 +919,10 @@ function StorefrontApp() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-3.5 text-center sm:text-left">
             <img
-              src={settings.logoUrl}
+              src={effectiveSettings.logoUrl}
               alt={`${settings.storeName} logo`}
               referrerPolicy="no-referrer"
-              className="w-11 h-11 rounded-xl object-contain bg-white p-1 shrink-0"
+              className="w-11 h-11 rounded-xl object-contain shrink-0"
             />
             <div>
               <p
@@ -745,6 +989,7 @@ function StorefrontApp() {
         onClose={() => {
           setManagerOpen(false);
           setEditingProduct(null);
+          setOrderInitialFilter('');
           setAuthError('');
         }}
         user={user}
@@ -774,6 +1019,8 @@ function StorefrontApp() {
         }}
         onToast={showToast}
         initialTab={managerTab}
+        unreadCancelledCount={isAdmin ? cancelAlerts.length : 0}
+        initialOrderFilter={orderInitialFilter}
       />
 
       <AuthModal

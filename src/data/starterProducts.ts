@@ -1,6 +1,6 @@
 import type { IconKey, Product, StoreSettings } from '../lib/types';
 
-export const DEFAULT_LOGO_URL = '/assets/aistudio/image_df55d068.png';
+export const DEFAULT_LOGO_URL = '/pwa-192x192.png';
 export const HERO_IMAGE_URL = '/src/assets/images/hero_ecohue_showcase_1797784962896.jpg';
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {

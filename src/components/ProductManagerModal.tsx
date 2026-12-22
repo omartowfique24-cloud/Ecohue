@@ -98,6 +98,8 @@ interface ProductManagerModalProps {
   onSettingsSaved: (next: StoreSettings, uploadedLogoData?: string) => void;
   onToast: (message: string) => void;
   initialTab?: ManagerTab;
+  unreadCancelledCount?: number;
+  initialOrderFilter?: string;
 }
 
 const ORDER_STATUSES: OrderStatus[] = [
@@ -129,6 +131,8 @@ export function ProductManagerModal({
   onSettingsSaved,
   onToast,
   initialTab = 'orders',
+  unreadCancelledCount = 0,
+  initialOrderFilter = '',
 }: ProductManagerModalProps) {
   const [activeTab, setActiveTab] = useState<ManagerTab>(
     isAdmin ? initialTab : 'orders'
@@ -175,6 +179,11 @@ export function ProductManagerModal({
   const [otpErrorByOrder, setOtpErrorByOrder] = useState<Record<string, string>>({});
   const [otpBusyOrderId, setOtpBusyOrderId] = useState<string | null>(null);
   const [orderTrackQuery, setOrderTrackQuery] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    setOrderTrackQuery(initialOrderFilter || '');
+  }, [open, initialOrderFilter]);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
 
   // Admin-only Accounts state
@@ -1109,7 +1118,7 @@ export function ProductManagerModal({
               src={settings.logoUrl}
               alt={settings.storeName}
               referrerPolicy="no-referrer"
-              className="w-8 h-8 rounded-lg object-contain border border-slate-200 p-0.5 shrink-0"
+              className="w-9 h-9 rounded-xl object-contain shrink-0"
             />
             <div className="min-w-0">
               <h2 className="text-lg font-bold text-slate-900 truncate">
@@ -1268,6 +1277,11 @@ export function ProductManagerModal({
                 >
                   <ShoppingBag className="w-4 h-4" />
                   <span>সব অর্ডার</span>
+                  {unreadCancelledCount > 0 && (
+                    <span className="ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold inline-flex items-center justify-center tabular-nums leading-none">
+                      {unreadCancelledCount > 9 ? '9+' : unreadCancelledCount}
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"

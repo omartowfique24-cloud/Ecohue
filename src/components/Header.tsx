@@ -1,6 +1,14 @@
-import { Menu, ShoppingBag, X } from 'lucide-react';
+import { Bell, Menu, ShoppingBag, X } from 'lucide-react';
 import { useState } from 'react';
-import type { CategoryFilter } from '../lib/types';
+import { formatBDT, formatOrderRef, type CategoryFilter } from '../lib/types';
+
+export interface CancelAlertItem {
+  id: string;
+  customerName: string;
+  customerPhone: string;
+  total: number;
+  createdAtMs: number;
+}
 
 interface HeaderProps {
   storeName: string;
@@ -9,6 +17,11 @@ interface HeaderProps {
   activeCategory: CategoryFilter;
   isAdmin: boolean;
   isSignedIn: boolean;
+  cancelAlerts?: CancelAlertItem[];
+  notificationPermission?: NotificationPermission | 'unsupported';
+  onEnableBrowserNotifications?: () => void;
+  onViewCancelledOrder?: (orderId: string) => void;
+  onMarkAllAlertsRead?: () => void;
   onSelectCategory: (cat: CategoryFilter) => void;
   onOpenCart: () => void;
   onOpenAdmin: () => void;
@@ -24,6 +37,11 @@ export function Header({
   activeCategory,
   isAdmin,
   isSignedIn,
+  cancelAlerts = [],
+  notificationPermission = 'unsupported',
+  onEnableBrowserNotifications,
+  onViewCancelledOrder,
+  onMarkAllAlertsRead,
   onSelectCategory,
   onOpenCart,
   onOpenAdmin,
@@ -32,6 +50,7 @@ export function Header({
   onSignIn,
 }: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
 
   const handleNavCategory = (cat: CategoryFilter) => {
     onSelectCategory(cat);
@@ -43,7 +62,7 @@ export function Header({
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 sm:gap-6">
         {/* Zone 1: Brand logo + single-line wordmark */}
         <a
           href="#top"
@@ -57,7 +76,7 @@ export function Header({
             src={logoUrl}
             alt={`${storeName} logo`}
             referrerPolicy="no-referrer"
-            className="w-9 h-9 rounded-lg object-contain bg-white border border-slate-200/80 p-0.5 shrink-0"
+            className="w-10 h-10 rounded-xl object-contain shrink-0 shadow-xs"
           />
           <span
             className="text-xl font-extrabold tracking-tight text-slate-900 whitespace-nowrap"
@@ -127,8 +146,109 @@ export function Header({
           )}
         </nav>
 
-        {/* Zone 3: 1 primary action (Bag) + mobile menu toggle */}
+        {/* Zone 3: Admin Notification Bell + Primary Action (Bag) + mobile menu toggle */}
         <div className="flex items-center gap-2 shrink-0">
+          {isAdmin && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifOpen((prev) => !prev)}
+                className={`relative inline-flex items-center justify-center w-10 h-10 rounded-lg border transition-colors cursor-pointer ${
+                  cancelAlerts.length > 0
+                    ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                }`}
+                aria-label="অর্ডার বাতিলের নোটিফিকেশন"
+              >
+                <Bell className="w-4 h-4" />
+                {cancelAlerts.length > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center tabular-nums leading-none">
+                    {cancelAlerts.length > 9 ? '9+' : cancelAlerts.length}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setNotifOpen(false)}
+                  />
+                  <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white border border-slate-200 rounded-2xl shadow-xl z-50 overflow-hidden">
+                    <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/70">
+                      <span className="text-sm font-bold text-slate-900">
+                        নোটিফিকেশন
+                      </span>
+                      {cancelAlerts.length > 0 && onMarkAllAlertsRead && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onMarkAllAlertsRead();
+                            setNotifOpen(false);
+                          }}
+                          className="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer"
+                        >
+                          সব পড়া হয়েছে
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                      {cancelAlerts.length === 0 ? (
+                        <p className="px-4 py-6 text-xs text-slate-500 text-center">
+                          নতুন কোনো অর্ডার বাতিলের নোটিফিকেশন নেই।
+                        </p>
+                      ) : (
+                        cancelAlerts.map((alert) => (
+                          <button
+                            key={alert.id}
+                            type="button"
+                            onClick={() => {
+                              setNotifOpen(false);
+                              onViewCancelledOrder?.(alert.id);
+                            }}
+                            className="w-full text-left px-4 py-3 hover:bg-red-50/50 transition-colors cursor-pointer"
+                          >
+                            <p className="text-xs font-bold text-red-700">
+                              অর্ডার বাতিল · {formatOrderRef(alert.id)}
+                            </p>
+                            <p className="text-xs font-semibold text-slate-900 mt-0.5 truncate">
+                              {alert.customerName} ({alert.customerPhone})
+                            </p>
+                            <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                              মোট: {formatBDT(alert.total)} · বিস্তারিত দেখতে ক্লিক করুন
+                            </p>
+                          </button>
+                        ))
+                      )}
+                    </div>
+
+                    {notificationPermission === 'default' &&
+                      onEnableBrowserNotifications && (
+                        <div className="px-4 py-2.5 border-t border-slate-100 bg-slate-50">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onEnableBrowserNotifications();
+                              setNotifOpen(false);
+                            }}
+                            className="w-full py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors cursor-pointer"
+                          >
+                            ফোন/ব্রাউজার নোটিফিকেশন চালু করুন
+                          </button>
+                        </div>
+                      )}
+                    {notificationPermission === 'denied' && (
+                      <p className="px-4 py-2 text-[11px] text-slate-500 border-t border-slate-100 bg-slate-50">
+                        ব্রাউজার সেটিংস থেকে নোটিফিকেশন অনুমতি বন্ধ আছে।
+                      </p>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
           <button
             type="button"
             onClick={onOpenCart}

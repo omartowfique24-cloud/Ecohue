@@ -33,7 +33,7 @@ export function HeroSection({
                 src={logoUrl}
                 alt={`${storeName} brand emblem`}
                 referrerPolicy="no-referrer"
-                className="w-12 h-12 rounded-xl object-contain bg-white border border-slate-200 p-1 shrink-0"
+                className="w-12 h-12 rounded-xl object-contain shrink-0 shadow-sm"
               />
               <div className="text-sm text-slate-600 leading-snug">
                 <span className="font-semibold text-slate-900">{storeName}</span>
