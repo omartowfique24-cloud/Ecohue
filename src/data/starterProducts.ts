@@ -11,6 +11,9 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   deliveryInsideDhaka: 60,
   deliveryOutsideDhaka: 120,
   paymentNumber: '01700000000',
+  forwardEmail: '',
+  supplierWhatsapp: '',
+  amazonAffiliateTag: '',
 };
 
 export interface StudioPhotoOption {

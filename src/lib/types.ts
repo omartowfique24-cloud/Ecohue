@@ -43,6 +43,9 @@ export interface StoreSettings {
   deliveryInsideDhaka: number;
   deliveryOutsideDhaka: number;
   paymentNumber?: string;
+  forwardEmail?: string;
+  supplierWhatsapp?: string;
+  amazonAffiliateTag?: string;
 }
 
 export interface UserAccountRecord {
@@ -111,6 +114,9 @@ export const LIMITS = {
   WHATSAPP_MAX: 20,
   DELIVERY_CHARGE_MAX: 5000,
   PAYMENT_NUMBER_MAX: 30,
+  FORWARD_EMAIL_MAX: 200,
+  SUPPLIER_WA_MAX: 20,
+  AFFILIATE_TAG_MAX: 60,
   PAYMENT_TRX_MIN: 4,
   PAYMENT_TRX_MAX: 60,
   PAYMENT_SENDER_MAX: 30,
@@ -264,6 +270,22 @@ export function generateDeliveryOtp(): string {
   const arr = new Uint32Array(1);
   crypto.getRandomValues(arr);
   return String(100000 + (arr[0] % 900000));
+}
+
+export function appendAmazonAffiliateTag(rawUrl: string, tag: string): string {
+  const cleanUrl = rawUrl.trim();
+  const cleanTag = tag.trim();
+  if (!cleanUrl || !cleanTag) return cleanUrl;
+  try {
+    const parsed = new URL(cleanUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return cleanUrl;
+    const host = parsed.hostname.toLowerCase();
+    if (!host.includes('amazon.')) return cleanUrl;
+    parsed.searchParams.set('tag', cleanTag);
+    return parsed.toString().slice(0, LIMITS.URL_MAX);
+  } catch {
+    return cleanUrl;
+  }
 }
 
 export function formatBDT(amount: number): string {

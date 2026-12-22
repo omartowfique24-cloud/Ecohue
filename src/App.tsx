@@ -205,6 +205,9 @@ function StorefrontApp() {
             paymentNumber: String(
               d.paymentNumber || DEFAULT_STORE_SETTINGS.paymentNumber || ''
             ),
+            forwardEmail: String(d.forwardEmail || ''),
+            supplierWhatsapp: String(d.supplierWhatsapp || ''),
+            amazonAffiliateTag: String(d.amazonAffiliateTag || ''),
           };
           setSettings(loaded);
           syncHeadBranding({
