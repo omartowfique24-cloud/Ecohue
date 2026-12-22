@@ -34,6 +34,14 @@
           "type": "string",
           "maxLength": 1500
         },
+        "galleryUrls": {
+          "type": "array",
+          "description": "Up to 4 additional external HTTP/HTTPS product photo URLs."
+        },
+        "galleryImageIds": {
+          "type": "array",
+          "description": "Up to 4 additional productImages document IDs uploaded from phone/PC."
+        },
         "iconKey": {
           "type": "string",
           "maxLength": 40

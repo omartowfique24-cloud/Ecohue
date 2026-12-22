@@ -9,6 +9,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  documentId,
   getDoc,
   getDocs,
   limit,
@@ -17,7 +18,11 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  startAfter,
   updateDoc,
+  where,
+  type DocumentData,
+  type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import {
   AlertTriangle,
@@ -153,6 +158,10 @@ function StorefrontApp() {
   const [cloudProducts, setCloudProducts] = useState<Product[]>([]);
   const [customImages, setCustomImages] = useState<Record<string, string>>({});
   const [loadingProducts, setLoadingProducts] = useState(true);
+  const [loadingMoreProducts, setLoadingMoreProducts] = useState(false);
+  const [hasMoreProducts, setHasMoreProducts] = useState(false);
+  const lastProductDocRef =
+    useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
 
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>('all');
   const [activeSource, setActiveSource] = useState<SourceFilter>('all');
@@ -300,58 +309,134 @@ function StorefrontApp() {
     void fetchSettings();
   }, []);
 
-  const fetchProducts = useCallback(async () => {
-    setLoadingProducts(true);
-    try {
-      const q = query(
-        collection(db, 'products'),
-        orderBy('createdAt', 'desc'),
-        limit(50)
-      );
-      const imgQ = query(collection(db, 'productImages'), limit(50));
-      const [snap, imgSnap] = await Promise.all([getDocs(q), getDocs(imgQ)]);
+  const PRODUCTS_PAGE_SIZE = 24;
 
-      const imgMap: Record<string, string> = {};
+  const mapProductDoc = (d: QueryDocumentSnapshot<DocumentData>): Product => {
+    const data = d.data();
+    return {
+      id: d.id,
+      name: String(data.name || ''),
+      category: data.category === 'electronics' ? 'electronics' : 'clothing',
+      saleMode: (data.saleMode === 'affiliate'
+        ? 'affiliate'
+        : 'dropship') as SaleMode,
+      price: Number(data.price || 0),
+      description: String(data.description || ''),
+      variants: Array.isArray(data.variants)
+        ? data.variants.map((v) => String(v))
+        : ['Standard'],
+      imageUrl: String(data.imageUrl || ''),
+      galleryUrls: Array.isArray(data.galleryUrls)
+        ? data.galleryUrls
+            .map((v) => String(v))
+            .filter((v) => v.trim().length > 0)
+            .slice(0, 4)
+        : [],
+      galleryImageIds: Array.isArray(data.galleryImageIds)
+        ? data.galleryImageIds
+            .map((v) => String(v))
+            .filter((v) => v.trim().length > 0)
+            .slice(0, 4)
+        : [],
+      iconKey: data.iconKey as IconKey | undefined,
+      sourcePlatform: (data.sourcePlatform as SourcePlatform) || 'ecohue',
+      sourceUrl: data.sourceUrl ? String(data.sourceUrl) : '',
+      brandName: data.brandName ? String(data.brandName) : '',
+      inStock: Boolean(data.inStock ?? true),
+      ownerId: String(data.ownerId || ''),
+    };
+  };
+
+  // Load uploaded base64 images strictly for the exact product IDs (cover + gallery)
+  // that need them — avoids the old limit(50) mismatch bug even with 1000+ products.
+  const fetchImagesForProducts = useCallback(async (items: Product[]) => {
+    const idSet = new Set<string>();
+    items.forEach((p) => {
+      if (!p.imageUrl.trim()) idSet.add(p.id);
+      (p.galleryImageIds || []).forEach((gid) => {
+        if (gid.trim()) idSet.add(gid);
+      });
+    });
+    const needIds = Array.from(idSet);
+    if (needIds.length === 0) return {};
+
+    const chunks: string[][] = [];
+    for (let i = 0; i < needIds.length; i += 30) {
+      chunks.push(needIds.slice(i, i + 30));
+    }
+
+    const snaps = await Promise.all(
+      chunks.map((chunk) =>
+        getDocs(
+          query(collection(db, 'productImages'), where(documentId(), 'in', chunk))
+        )
+      )
+    );
+
+    const imgMap: Record<string, string> = {};
+    snaps.forEach((imgSnap) => {
       imgSnap.docs.forEach((docSnap) => {
         const val = docSnap.data().imageData;
         if (typeof val === 'string' && val.startsWith('data:image/')) {
           imgMap[docSnap.id] = val;
         }
       });
+    });
+    return imgMap;
+  }, []);
+
+  const fetchProducts = useCallback(async () => {
+    setLoadingProducts(true);
+    try {
+      const q = query(
+        collection(db, 'products'),
+        orderBy('createdAt', 'desc'),
+        limit(PRODUCTS_PAGE_SIZE)
+      );
+      const snap = await getDocs(q);
+      const items = snap.docs.map(mapProductDoc);
+      lastProductDocRef.current =
+        snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+      setHasMoreProducts(snap.docs.length === PRODUCTS_PAGE_SIZE);
+
+      const imgMap = await fetchImagesForProducts(items);
       setCustomImages(imgMap);
-      if (imgMap['store-logo']) {
-        setCustomLogo(imgMap['store-logo']);
-      } else {
-        setCustomLogo('');
-      }
-      const items: Product[] = snap.docs.map((d) => {
-        const data = d.data();
-        return {
-          id: d.id,
-          name: String(data.name || ''),
-          category: data.category === 'electronics' ? 'electronics' : 'clothing',
-          saleMode: data.saleMode === 'affiliate' ? 'affiliate' : 'dropship' as SaleMode,
-          price: Number(data.price || 0),
-          description: String(data.description || ''),
-          variants: Array.isArray(data.variants)
-            ? data.variants.map((v) => String(v))
-            : ['Standard'],
-          imageUrl: String(data.imageUrl || ''),
-          iconKey: data.iconKey as IconKey | undefined,
-          sourcePlatform: (data.sourcePlatform as SourcePlatform) || 'ecohue',
-          sourceUrl: data.sourceUrl ? String(data.sourceUrl) : '',
-          brandName: data.brandName ? String(data.brandName) : '',
-          inStock: Boolean(data.inStock ?? true),
-          ownerId: String(data.ownerId || ''),
-        };
-      });
       setCloudProducts(items);
     } catch (err) {
       handleFirestoreError(err, OperationType.LIST, 'products');
     } finally {
       setLoadingProducts(false);
     }
-  }, []);
+  }, [fetchImagesForProducts]);
+
+  const handleLoadMoreProducts = useCallback(async () => {
+    if (!lastProductDocRef.current || loadingMoreProducts) return;
+    setLoadingMoreProducts(true);
+    try {
+      const q = query(
+        collection(db, 'products'),
+        orderBy('createdAt', 'desc'),
+        startAfter(lastProductDocRef.current),
+        limit(PRODUCTS_PAGE_SIZE)
+      );
+      const snap = await getDocs(q);
+      const moreItems = snap.docs.map(mapProductDoc);
+      lastProductDocRef.current =
+        snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : lastProductDocRef.current;
+      setHasMoreProducts(snap.docs.length === PRODUCTS_PAGE_SIZE);
+
+      const moreImages = await fetchImagesForProducts(moreItems);
+      setCustomImages((prev) => ({ ...prev, ...moreImages }));
+      setCloudProducts((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        return [...prev, ...moreItems.filter((p) => !seen.has(p.id))];
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.LIST, 'products');
+    } finally {
+      setLoadingMoreProducts(false);
+    }
+  }, [fetchImagesForProducts, loadingMoreProducts]);
 
   useEffect(() => {
     void fetchProducts();
@@ -494,9 +579,20 @@ function StorefrontApp() {
 
   const displayedCatalog = useMemo(() => {
     const base = cloudProducts.length > 0 ? cloudProducts : STARTER_PRODUCTS;
-    return base.map((p) =>
-      customImages[p.id] ? { ...p, imageUrl: customImages[p.id] } : p
-    );
+    return base.map((p) => {
+      const cover = customImages[p.id] || p.imageUrl;
+      const gallery = [
+        ...(p.galleryUrls || []),
+        ...(p.galleryImageIds || [])
+          .map((gid) => customImages[gid])
+          .filter((val): val is string => Boolean(val)),
+      ];
+      return {
+        ...p,
+        imageUrl: cover,
+        galleryImages: gallery,
+      };
+    });
   }, [cloudProducts, customImages]);
 
   const filteredProducts = useMemo(() => {
@@ -632,6 +728,13 @@ function StorefrontApp() {
     try {
       await deleteDoc(doc(db, 'products', product.id));
       await deleteDoc(doc(db, 'productImages', product.id)).catch(() => {});
+      if (product.galleryImageIds && product.galleryImageIds.length > 0) {
+        await Promise.all(
+          product.galleryImageIds.map((gid) =>
+            deleteDoc(doc(db, 'productImages', gid)).catch(() => {})
+          )
+        );
+      }
       showToast(`"${product.name}" মুছে ফেলা হয়েছে।`);
       void fetchProducts();
     } catch (err) {
@@ -911,11 +1014,24 @@ function StorefrontApp() {
               })}
             </div>
           )}
+
+          {hasMoreProducts && !loadingProducts && (
+            <div className="mt-10 flex justify-center">
+              <button
+                type="button"
+                onClick={() => void handleLoadMoreProducts()}
+                disabled={loadingMoreProducts}
+                className="px-6 py-2.5 text-sm font-semibold text-emerald-700 bg-white border border-emerald-200 hover:bg-emerald-50 rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {loadingMoreProducts ? 'লোড হচ্ছে...' : 'আরো পণ্য দেখুন'}
+              </button>
+            </div>
+          )}
         </section>
       </main>
 
       {/* Clean Footer */}
-      <footer className="bg-slate-900 text-slate-300 border-t border-slate-800 mt-auto pb-16 md:pb-0">
+      <footer className="bg-slate-900 text-slate-300 border-t border-slate-800 mt-auto pb-24 md:pb-0">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-3.5 text-center sm:text-left">
             <img

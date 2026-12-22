@@ -26,6 +26,9 @@ export interface Product {
   description: string;
   variants: string[];
   imageUrl: string;
+  galleryUrls?: string[];
+  galleryImageIds?: string[];
+  galleryImages?: string[];
   iconKey?: IconKey;
   sourcePlatform?: SourcePlatform;
   sourceUrl?: string;
@@ -108,6 +111,7 @@ export const LIMITS = {
   BRAND_NAME_MAX: 80,
   URL_MAX: 500,
   IMAGE_URL_MAX: 1500,
+  PRODUCT_GALLERY_MAX: 4,
   STORE_NAME_MAX: 80,
   STORE_TAGLINE_MAX: 180,
   WHATSAPP_MIN: 6,
@@ -198,6 +202,61 @@ export function extractTitleHintFromUrl(url: string): string {
   } catch {
     return '';
   }
+}
+
+/**
+ * Remove marketplace share boilerplate (e.g., "I found this great deal on Daraz! Check it out!")
+ * and raw URLs from product descriptions both on save and on display.
+ */
+export function sanitizeProductDescription(raw: string): string {
+  if (!raw) return '';
+  let text = raw
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/i found this great deal on [a-z0-9\s]+!\s*(check it out!)?/gi, ' ')
+    .replace(/check (this|it) out on [a-z0-9\s]+!?/gi, ' ')
+    .replace(/shop now on [a-z0-9\s]+!?/gi, ' ')
+    .replace(/^\s*(product\s*name|title)\s*:\s*/gim, '')
+    .replace(/product\s*price\s*:\s*[^\n|]+/gi, ' ')
+    .replace(/share\s*link\s*:\s*/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  // Drop leftover leading/trailing punctuation separators
+  text = text.replace(/^[\s|•\-–—:]+|[\s|•\-–—:]+$/g, '').trim();
+  return text.slice(0, LIMITS.PRODUCT_DESC_MAX);
+}
+
+/**
+ * Parse a pasted marketplace share snippet (Daraz, Amazon, Alibaba) into clean URL,
+ * optional product title, and optional price.
+ */
+export function parseSharedProductText(raw: string): {
+  url: string;
+  titleHint: string;
+  priceHint: string;
+} {
+  const urlMatch = raw.match(/https?:\/\/[^\s"'<>]+/i);
+  const url = urlMatch ? urlMatch[0].replace(/[),.;]+$/, '') : raw.trim();
+
+  let titleHint = '';
+  const nameLineMatch = raw.match(/product\s*name\s*:\s*([^\n\r]+)/i);
+  if (nameLineMatch) {
+    titleHint = nameLineMatch[1]
+      .split(/\s*\|\s*/)[0]
+      .replace(/https?:\/\/\S+/gi, '')
+      .trim()
+      .slice(0, LIMITS.PRODUCT_NAME_MAX);
+  }
+  if (!titleHint && (url.startsWith('http://') || url.startsWith('https://'))) {
+    titleHint = extractTitleHintFromUrl(url);
+  }
+
+  let priceHint = '';
+  const priceMatch = raw.match(/(?:price|৳|bdt|tk\.?)\s*[:.]?\s*৳?\s*([0-9][0-9,]{1,8})/i);
+  if (priceMatch) {
+    priceHint = priceMatch[1].replace(/,/g, '');
+  }
+
+  return { url, titleHint, priceHint };
 }
 
 export function isValidUrlOrPath(val: string): boolean {

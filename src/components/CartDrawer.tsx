@@ -227,18 +227,18 @@ export function CartDrawer({
       />
 
       <aside
-        className="relative w-full max-w-md bg-white h-full shadow-2xl flex flex-col z-10"
+        className="relative w-full max-w-md bg-white h-[100dvh] shadow-2xl flex flex-col z-10"
         role="dialog"
         aria-modal="true"
         aria-label="আপনার শপিং ব্যাগ"
       >
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-2.5">
             <img
               src={settings.logoUrl}
               alt={settings.storeName}
               referrerPolicy="no-referrer"
-              className="w-7 h-7 rounded object-contain border border-slate-200 p-0.5"
+              className="w-8 h-8 rounded-lg object-contain shrink-0"
             />
             <h2 className="text-lg font-bold text-slate-900">আপনার শপিং ব্যাগ</h2>
           </div>
@@ -252,7 +252,7 @@ export function CartDrawer({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5">
+        <div className="flex-1 overflow-y-auto p-5 pb-10">
           {receipt ? (
             <div className="py-6 text-center">
               <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto mb-3" />
@@ -349,7 +349,7 @@ export function CartDrawer({
                       />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h4 className="text-sm font-semibold text-slate-900 truncate">
+                      <h4 className="text-sm font-semibold text-slate-900 leading-snug line-clamp-2">
                         {item.name}
                       </h4>
                       <p className="text-xs text-slate-500 tabular-nums mt-0.5">

@@ -1,9 +1,19 @@
-import { ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
 import {
   categoryLabelBn,
   formatBDT,
   isValidExternalUrl,
   platformLabel,
+  sanitizeProductDescription,
   type Product,
 } from '../lib/types';
 import { ProductVisual } from './ProductVisual';
@@ -37,134 +47,403 @@ export function ProductCard({
   );
 
   const isAffiliate = product.saleMode === 'affiliate' && validSourceLink;
+  const cleanDescription = sanitizeProductDescription(product.description);
+  const hideRedundantDesc =
+    !cleanDescription ||
+    cleanDescription.toLowerCase() === product.name.trim().toLowerCase();
+
+  // Combine cover photo + any extra gallery photos (external URLs or uploaded base64)
+  const allImages = [
+    ...(product.imageUrl?.trim() ? [product.imageUrl.trim()] : []),
+    ...(product.galleryImages || []).filter(
+      (u) => typeof u === 'string' && u.trim().length > 0
+    ),
+  ];
+  const uniqueImages = Array.from(new Set(allImages));
+  const [photoIdx, setPhotoIdx] = useState(0);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  useEffect(() => {
+    setPhotoIdx(0);
+  }, [product.id, uniqueImages.length]);
+
+  const activePhoto = uniqueImages[photoIdx] || product.imageUrl;
+  const hasGallery = uniqueImages.length > 1;
+
+  const goPrev = () =>
+    setPhotoIdx((i) => (i - 1 + uniqueImages.length) % uniqueImages.length);
+  const goNext = () => setPhotoIdx((i) => (i + 1) % uniqueImages.length);
 
   return (
-    <article className="group bg-white border border-slate-200/80 rounded-2xl overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-900/5">
-      {/* Uniform 4:3 product image container */}
-      <div className="relative aspect-[4/3] w-full overflow-hidden bg-white border-b border-slate-100">
-        <ProductVisual
-          imageUrl={product.imageUrl}
-          alt={product.name}
-          category={product.category}
-          iconKey={product.iconKey}
-        />
-
-        {isAdmin && !product.isStarterPreview && (
-          <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
-            <button
-              type="button"
-              onClick={() => onEdit?.(product)}
-              className="w-8 h-8 rounded-lg bg-white/95 hover:bg-emerald-600 text-slate-700 hover:text-white border border-slate-200/90 shadow-sm flex items-center justify-center transition-colors cursor-pointer"
-              aria-label={`${product.name} সম্পাদনা করুন`}
-            >
-              <Pencil className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onDelete?.(product)}
-              className="w-8 h-8 rounded-lg bg-white/95 hover:bg-red-600 text-slate-700 hover:text-white border border-slate-200/90 shadow-sm flex items-center justify-center transition-colors cursor-pointer"
-              aria-label={`${product.name} মুছুন`}
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Card body */}
-      <div className="p-4 sm:p-5 flex flex-col flex-1">
-        {/* Clean unboxed metadata (zero pill spam) */}
-        <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 mb-1.5">
-          <span>{categoryLabelBn(product.category)}</span>
-          <span aria-hidden="true">·</span>
-          <span
-            className={
-              product.inStock
-                ? 'text-emerald-700 font-medium'
-                : 'text-red-600 font-medium'
-            }
+    <>
+      <article className="group bg-white border border-slate-200/80 rounded-2xl overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-900/5">
+        {/* Uniform 4:3 product image container — clickable gallery */}
+        <div className="relative aspect-[4/3] w-full overflow-hidden bg-white border-b border-slate-100">
+          <button
+            type="button"
+            onClick={() => {
+              if (uniqueImages.length > 0) setLightboxOpen(true);
+            }}
+            className="w-full h-full block cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-inset"
+            aria-label={`${product.name} ছবি বড় করে দেখুন`}
           >
-            {product.inStock ? 'স্টকে আছে' : 'স্টক আউট'}
-          </span>
-          {showSource && (
+            <ProductVisual
+              imageUrl={activePhoto}
+              alt={product.name}
+              category={product.category}
+              iconKey={product.iconKey}
+            />
+          </button>
+
+          {hasGallery && (
             <>
-              <span aria-hidden="true">·</span>
-              <span className="font-semibold text-slate-700">
-                ডেলিভারি: {platformLabel(product.sourcePlatform)}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  goPrev();
+                }}
+                aria-label="আগের ছবি"
+                className="absolute left-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-sm border border-slate-200/80 flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  goNext();
+                }}
+                aria-label="পরের ছবি"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-sm border border-slate-200/80 flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+
+              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2 py-1 rounded-full bg-slate-900/60 backdrop-blur-[2px]">
+                {uniqueImages.map((_, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPhotoIdx(idx);
+                    }}
+                    aria-label={`ছবি ${idx + 1}`}
+                    className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                      idx === photoIdx ? 'w-4 bg-white' : 'w-1.5 bg-white/55'
+                    }`}
+                  />
+                ))}
+              </div>
+
+              <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-slate-900/60 text-white text-[10px] font-semibold tabular-nums">
+                {photoIdx + 1}/{uniqueImages.length}
               </span>
             </>
           )}
         </div>
 
-        <h3 className="text-base font-bold text-slate-900 leading-snug mb-1">
-          {product.name}
-        </h3>
+        {/* Card body */}
+        <div className="p-4 sm:p-5 flex flex-col flex-1">
+          {/* Clean unboxed metadata + unobtrusive Admin actions */}
+          <div className="flex items-start justify-between gap-2 mb-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 min-w-0">
+              <span>{categoryLabelBn(product.category)}</span>
+              <span aria-hidden="true">·</span>
+              <span
+                className={
+                  product.inStock
+                    ? 'text-emerald-700 font-medium'
+                    : 'text-red-600 font-medium'
+                }
+              >
+                {product.inStock ? 'স্টকে আছে' : 'স্টক আউট'}
+              </span>
+              {showSource && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-semibold text-slate-700">
+                    ডেলিভারি: {platformLabel(product.sourcePlatform)}
+                  </span>
+                </>
+              )}
+            </div>
 
-        {product.brandName && (
-          <p className="text-xs font-medium text-slate-500 mb-1.5 truncate">
-            {product.brandName}
-          </p>
-        )}
+            {isAdmin && !product.isStarterPreview && (
+              <div className="flex items-center gap-1 shrink-0 -mt-0.5">
+                <button
+                  type="button"
+                  onClick={() => onEdit?.(product)}
+                  className="w-7 h-7 rounded-md bg-slate-50 hover:bg-emerald-600 text-slate-600 hover:text-white border border-slate-200/90 flex items-center justify-center transition-colors cursor-pointer"
+                  aria-label={`${product.name} সম্পাদনা করুন`}
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDelete?.(product)}
+                  className="w-7 h-7 rounded-md bg-slate-50 hover:bg-red-600 text-slate-600 hover:text-white border border-slate-200/90 flex items-center justify-center transition-colors cursor-pointer"
+                  aria-label={`${product.name} মুছুন`}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
 
-        {product.description.trim().length > 0 && (
-          <p className="text-sm text-slate-600 leading-relaxed line-clamp-2 mb-3.5">
-            {product.description}
-          </p>
-        )}
+          <h3 className="text-base font-bold text-slate-900 leading-snug mb-1 line-clamp-2">
+            {product.name}
+          </h3>
 
-        {/* Interactive variant selection buttons */}
-        <div className="flex flex-wrap gap-1.5 mb-4">
-          {product.variants.map((variant) => {
-            const active = variant === selectedVariant;
-            return (
+          {product.brandName && (
+            <p className="text-xs font-medium text-slate-500 mb-1.5 truncate">
+              {product.brandName}
+            </p>
+          )}
+
+          {!hideRedundantDesc && (
+            <p className="text-sm text-slate-600 leading-relaxed line-clamp-2 mb-3.5">
+              {cleanDescription}
+            </p>
+          )}
+
+          {/* Interactive variant selection buttons */}
+          <div className="flex flex-wrap gap-1.5 mb-4">
+            {product.variants.map((variant) => {
+              const active = variant === selectedVariant;
+              return (
+                <button
+                  key={variant}
+                  type="button"
+                  onClick={() => onSelectVariant(product.id, variant)}
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-emerald-50 border-emerald-600 text-emerald-800'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300'
+                  }`}
+                >
+                  {variant}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Baseline-aligned price & CTA button */}
+          <div className="mt-auto pt-3.5 border-t border-slate-100 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <span className="block text-lg font-bold text-emerald-700 tabular-nums leading-tight">
+                {formatBDT(product.price)}
+              </span>
+              {showSource && !isAffiliate && (
+                <span className="block text-[10px] font-medium text-slate-500 mt-0.5">
+                  {platformLabel(product.sourcePlatform)} মূল্য
+                </span>
+              )}
+            </div>
+            {isAffiliate ? (
+              <a
+                href={product.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer sponsored"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                <span>এখনই কিনুন</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            ) : (
               <button
-                key={variant}
                 type="button"
-                onClick={() => onSelectVariant(product.id, variant)}
-                className={`px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
-                  active
-                    ? 'bg-emerald-50 border-emerald-600 text-emerald-800'
-                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300'
+                disabled={!product.inStock}
+                onClick={() => onAddToCart(product, selectedVariant)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  product.inStock
+                    ? 'bg-slate-900 hover:bg-emerald-600 text-white cursor-pointer'
+                    : 'bg-slate-100 text-slate-400 cursor-not-allowed'
                 }`}
               >
-                {variant}
+                <Plus className="w-4 h-4" />
+                <span>{product.inStock ? 'ব্যাগে যোগ' : 'নেই'}</span>
               </button>
-            );
-          })}
+            )}
+          </div>
         </div>
+      </article>
 
-        {/* Baseline-aligned price & CTA button (affiliate link vs dropship cart) */}
-        <div className="mt-auto pt-3.5 border-t border-slate-100 flex items-center justify-between gap-3">
-          <span className="text-lg font-bold text-emerald-700 tabular-nums">
-            {formatBDT(product.price)}
-          </span>
-          {isAffiliate ? (
-            <a
-              href={product.sourceUrl}
-              target="_blank"
-              rel="noopener noreferrer sponsored"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white"
-            >
-              <span>এখনই কিনুন</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-          ) : (
+      {/* Clean Product Photo Lightbox / Quick Detail Modal */}
+      {lightboxOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={product.name}
+        >
+          <div
+            className="absolute inset-0 bg-slate-950/70 backdrop-blur-[2px]"
+            onClick={() => setLightboxOpen(false)}
+          />
+          <div className="relative z-10 w-full max-w-2xl max-h-[90vh] bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col">
             <button
               type="button"
-              disabled={!product.inStock}
-              onClick={() => onAddToCart(product, selectedVariant)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                product.inStock
-                  ? 'bg-slate-900 hover:bg-emerald-600 text-white cursor-pointer'
-                  : 'bg-slate-100 text-slate-400 cursor-not-allowed'
-              }`}
+              onClick={() => setLightboxOpen(false)}
+              className="absolute top-3 right-3 z-20 w-9 h-9 rounded-full bg-white/95 hover:bg-slate-100 text-slate-800 shadow border border-slate-200 flex items-center justify-center cursor-pointer"
+              aria-label="বন্ধ করুন"
             >
-              <Plus className="w-4 h-4" />
-              <span>{product.inStock ? 'ব্যাগে যোগ' : 'নেই'}</span>
+              <X className="w-5 h-5" />
             </button>
-          )}
+
+            <div className="overflow-y-auto flex-1">
+              <div className="relative aspect-[4/3] sm:aspect-[16/11] w-full bg-white border-b border-slate-100">
+                <ProductVisual
+                  imageUrl={activePhoto}
+                  alt={product.name}
+                  category={product.category}
+                  iconKey={product.iconKey}
+                />
+                {hasGallery && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={goPrev}
+                      aria-label="আগের ছবি"
+                      className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/95 hover:bg-white text-slate-800 shadow border border-slate-200 flex items-center justify-center cursor-pointer"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={goNext}
+                      aria-label="পরের ছবি"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/95 hover:bg-white text-slate-800 shadow border border-slate-200 flex items-center justify-center cursor-pointer"
+                    >
+                      <ChevronRight className="w-5 h-5" />
+                    </button>
+                  </>
+                )}
+              </div>
+
+              {hasGallery && (
+                <div className="px-4 py-3 bg-slate-50 border-b border-slate-100 flex items-center gap-2 overflow-x-auto">
+                  {uniqueImages.map((imgUrl, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setPhotoIdx(idx)}
+                      className={`w-14 h-14 rounded-lg overflow-hidden shrink-0 border-2 bg-white cursor-pointer ${
+                        idx === photoIdx
+                          ? 'border-emerald-600'
+                          : 'border-slate-200 opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <img
+                        src={imgUrl}
+                        alt={`${product.name} ছবি ${idx + 1}`}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-contain"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="p-5 space-y-3">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                  <span>{categoryLabelBn(product.category)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span
+                    className={
+                      product.inStock
+                        ? 'text-emerald-700 font-semibold'
+                        : 'text-red-600 font-semibold'
+                    }
+                  >
+                    {product.inStock ? 'স্টকে আছে' : 'স্টক আউট'}
+                  </span>
+                  {showSource && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-semibold text-slate-700">
+                        ডেলিভারি করবে: {platformLabel(product.sourcePlatform)}
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                <h3 className="text-lg font-bold text-slate-900 leading-snug">
+                  {product.name}
+                </h3>
+
+                {!hideRedundantDesc && (
+                  <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+                    {cleanDescription}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {product.variants.map((variant) => {
+                    const active = variant === selectedVariant;
+                    return (
+                      <button
+                        key={variant}
+                        type="button"
+                        onClick={() => onSelectVariant(product.id, variant)}
+                        className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-emerald-50 border-emerald-600 text-emerald-800'
+                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300'
+                        }`}
+                      >
+                        {variant}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+                  <div>
+                    <span className="text-2xl font-bold text-emerald-700 tabular-nums">
+                      {formatBDT(product.price)}
+                    </span>
+                    {showSource && !isAffiliate && (
+                      <p className="text-[11px] text-slate-500">
+                        {platformLabel(product.sourcePlatform)} মূল্য · অর্ডার Ecohue-তে
+                      </p>
+                    )}
+                  </div>
+                  {isAffiliate ? (
+                    <a
+                      href={product.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer sponsored"
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
+                    >
+                      <span>এখনই কিনুন</span>
+                      <ExternalLink className="w-4 h-4" />
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!product.inStock}
+                      onClick={() => {
+                        onAddToCart(product, selectedVariant);
+                        setLightboxOpen(false);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg text-sm font-semibold ${
+                        product.inStock
+                          ? 'bg-slate-900 hover:bg-emerald-600 text-white cursor-pointer'
+                          : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                      }`}
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>{product.inStock ? 'ব্যাগে যোগ করুন' : 'স্টক আউট'}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
-    </article>
+      )}
+    </>
   );
 }

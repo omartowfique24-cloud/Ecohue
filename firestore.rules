@@ -74,7 +74,8 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'name', 'category', 'saleMode', 'price', 'description',
-          'variants', 'imageUrl', 'iconKey', 'sourcePlatform', 'sourceUrl', 'brandName',
+          'variants', 'imageUrl', 'galleryUrls', 'galleryImageIds',
+          'iconKey', 'sourcePlatform', 'sourceUrl', 'brandName',
           'inStock', 'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
@@ -85,6 +86,22 @@ service cloud.firestore {
         data.variants is list && data.variants.size() >= 1 && data.variants.size() <= 10 &&
         data.variants[0] is string && data.variants[0].size() >= 1 && data.variants[0].size() <= 40 &&
         isValidUrlOrPath(data.imageUrl) &&
+        (!('galleryUrls' in data) || (
+          data.galleryUrls is list &&
+          data.galleryUrls.size() <= 4 &&
+          (data.galleryUrls.size() < 1 || isValidUrlOrPath(data.galleryUrls[0])) &&
+          (data.galleryUrls.size() < 2 || isValidUrlOrPath(data.galleryUrls[1])) &&
+          (data.galleryUrls.size() < 3 || isValidUrlOrPath(data.galleryUrls[2])) &&
+          (data.galleryUrls.size() < 4 || isValidUrlOrPath(data.galleryUrls[3]))
+        )) &&
+        (!('galleryImageIds' in data) || (
+          data.galleryImageIds is list &&
+          data.galleryImageIds.size() <= 4 &&
+          (data.galleryImageIds.size() < 1 || (data.galleryImageIds[0] is string && isValidId(data.galleryImageIds[0]))) &&
+          (data.galleryImageIds.size() < 2 || (data.galleryImageIds[1] is string && isValidId(data.galleryImageIds[1]))) &&
+          (data.galleryImageIds.size() < 3 || (data.galleryImageIds[2] is string && isValidId(data.galleryImageIds[2]))) &&
+          (data.galleryImageIds.size() < 4 || (data.galleryImageIds[3] is string && isValidId(data.galleryImageIds[3])))
+        )) &&
         (!('iconKey' in data) || (data.iconKey is string && data.iconKey.size() <= 40)) &&
         (!('sourcePlatform' in data) || (data.sourcePlatform in ['ecohue', 'amazon', 'daraz', 'alibaba', 'other'])) &&
         (!('sourceUrl' in data) || isValidExternalUrl(data.sourceUrl)) &&
@@ -214,7 +231,8 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'name', 'category', 'saleMode', 'price', 'description',
-          'variants', 'imageUrl', 'iconKey', 'sourcePlatform', 'sourceUrl', 'brandName',
+          'variants', 'imageUrl', 'galleryUrls', 'galleryImageIds',
+          'iconKey', 'sourcePlatform', 'sourceUrl', 'brandName',
           'inStock', 'updatedAt'
         ]);
 

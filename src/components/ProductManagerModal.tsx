@@ -58,8 +58,10 @@ import {
   isValidUrlOrPath,
   LIMITS,
   normalizeBdPhoneForWa,
+  parseSharedProductText,
   paymentMethodLabelBn,
   platformLabel,
+  sanitizeProductDescription,
   SOURCE_PLATFORMS,
   statusLabelBn,
   WHATSAPP_PATTERN,
@@ -150,6 +152,11 @@ export function ProductManagerModal({
   const [imageUrl, setImageUrl] = useState('');
   const [uploadedImageData, setUploadedImageData] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [galleryItems, setGalleryItems] = useState<
+    { id?: string; kind: 'url' | 'upload'; value: string }[]
+  >([]);
+  const [galleryUrlDraft, setGalleryUrlDraft] = useState('');
+  const [uploadingGallery, setUploadingGallery] = useState(false);
   const [iconKey, setIconKey] = useState<IconKey>('tshirt');
   const [sourcePlatform, setSourcePlatform] = useState<SourcePlatform>('daraz');
   const [sourceUrl, setSourceUrl] = useState('');
@@ -159,6 +166,7 @@ export function ProductManagerModal({
   const [seeding, setSeeding] = useState(false);
   const [productError, setProductError] = useState('');
   const productFileInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryFileInputRef = useRef<HTMLInputElement | null>(null);
   const logoFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Orders state
@@ -246,7 +254,51 @@ export function ProductManagerModal({
       setInStock(editingProduct.inStock);
       setCostPrice('');
       setSupplierNote('');
+      setGalleryUrlDraft('');
       setProductError('');
+
+      const initialGallery: {
+        id?: string;
+        kind: 'url' | 'upload';
+        value: string;
+      }[] = (editingProduct.galleryUrls || [])
+        .filter((u) => u.trim().length > 0)
+        .map((u) => ({ kind: 'url', value: u }));
+      setGalleryItems(initialGallery);
+
+      if (
+        !editingProduct.isStarterPreview &&
+        editingProduct.galleryImageIds &&
+        editingProduct.galleryImageIds.length > 0
+      ) {
+        void Promise.all(
+          editingProduct.galleryImageIds.map(async (gid) => {
+            try {
+              const gSnap = await getDoc(doc(db, 'productImages', gid));
+              if (gSnap.exists()) {
+                const dataVal = String(gSnap.data().imageData || '');
+                if (dataVal.startsWith('data:image/')) {
+                  return { id: gid, kind: 'upload' as const, value: dataVal };
+                }
+              }
+            } catch {
+              // Ignore missing gallery doc
+            }
+            return null;
+          })
+        ).then((loaded) => {
+          const validLoaded = loaded.filter(
+            (x): x is { id: string; kind: 'upload'; value: string } => x !== null
+          );
+          if (validLoaded.length > 0) {
+            setGalleryItems((prev) => {
+              const existingIds = new Set(prev.map((p) => p.id).filter(Boolean));
+              const add = validLoaded.filter((v) => !existingIds.has(v.id));
+              return [...prev, ...add].slice(0, LIMITS.PRODUCT_GALLERY_MAX);
+            });
+          }
+        });
+      }
 
       if (!editingProduct.isStarterPreview) {
         void getDoc(doc(db, 'productMeta', editingProduct.id))
@@ -275,6 +327,8 @@ export function ProductManagerModal({
       setVariantsInput('M, L, XL');
       setImageUrl('');
       setUploadedImageData('');
+      setGalleryItems([]);
+      setGalleryUrlDraft('');
       setIconKey('tshirt');
       setSourcePlatform('daraz');
       setSourceUrl('');
@@ -433,14 +487,17 @@ export function ProductManagerModal({
       : null;
 
   const handleSourceUrlChange = (value: string) => {
-    setSourceUrl(value);
-    const trimmed = value.trim();
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      const detected = detectPlatformFromUrl(trimmed);
+    const parsed = parseSharedProductText(value);
+    const cleanedUrl = parsed.url;
+    setSourceUrl(cleanedUrl);
+    if (cleanedUrl.startsWith('http://') || cleanedUrl.startsWith('https://')) {
+      const detected = detectPlatformFromUrl(cleanedUrl);
       setSourcePlatform(detected);
-      if (!name.trim()) {
-        const hint = extractTitleHintFromUrl(trimmed);
-        if (hint) setName(hint);
+      if (!name.trim() && parsed.titleHint) {
+        setName(parsed.titleHint);
+      }
+      if (!price.trim() && parsed.priceHint) {
+        setPrice(parsed.priceHint);
       }
     }
   };
@@ -465,6 +522,57 @@ export function ProductManagerModal({
     } finally {
       setUploadingPhoto(false);
     }
+  };
+
+  const handleGalleryFilesChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    e.target.value = '';
+    if (!fileList || fileList.length === 0) return;
+    const remaining = LIMITS.PRODUCT_GALLERY_MAX - galleryItems.length;
+    if (remaining <= 0) {
+      setProductError(`সর্বোচ্চ ${LIMITS.PRODUCT_GALLERY_MAX}টি অতিরিক্ত ছবি যোগ করা যাবে।`);
+      return;
+    }
+    setProductError('');
+    setUploadingGallery(true);
+    try {
+      const files = Array.from(fileList).slice(0, remaining);
+      const compressed = await Promise.all(
+        files.map((file) =>
+          compressImageFile(file, { maxWidth: 720, maxHeight: 540 })
+        )
+      );
+      setGalleryItems((prev) =>
+        [
+          ...prev,
+          ...compressed.map((val) => ({ kind: 'upload' as const, value: val })),
+        ].slice(0, LIMITS.PRODUCT_GALLERY_MAX)
+      );
+    } catch (err) {
+      setProductError(
+        err instanceof Error
+          ? err.message
+          : 'অতিরিক্ত ছবি আপলোড করতে সমস্যা হয়েছে।'
+      );
+    } finally {
+      setUploadingGallery(false);
+    }
+  };
+
+  const handleAddGalleryUrl = () => {
+    const clean = galleryUrlDraft.trim();
+    if (!clean) return;
+    if (galleryItems.length >= LIMITS.PRODUCT_GALLERY_MAX) {
+      setProductError(`সর্বোচ্চ ${LIMITS.PRODUCT_GALLERY_MAX}টি অতিরিক্ত ছবি যোগ করা যাবে।`);
+      return;
+    }
+    if (!isValidUrlOrPath(clean)) {
+      setProductError('অতিরিক্ত ছবির লিংক অবশ্যই https:// অথবা / দিয়ে শুরু হতে হবে।');
+      return;
+    }
+    setProductError('');
+    setGalleryItems((prev) => [...prev, { kind: 'url', value: clean }]);
+    setGalleryUrlDraft('');
   };
 
   const handleLogoFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -498,7 +606,7 @@ export function ProductManagerModal({
     const parsedPrice = Number(price);
     const parsedCost = costPrice.trim() === '' ? 0 : Number(costPrice);
     const cleanNote = supplierNote.trim().slice(0, 400);
-    const cleanDesc = description.trim().slice(0, LIMITS.PRODUCT_DESC_MAX);
+    const cleanDesc = sanitizeProductDescription(description);
     const cleanImageUrl = uploadedImageData ? '' : imageUrl.trim();
     const cleanSourceUrl = sourceUrl.trim();
     const cleanBrandName = brandName.trim().slice(0, LIMITS.BRAND_NAME_MAX);
@@ -560,6 +668,41 @@ export function ProductManagerModal({
           ? editingProduct.id
           : `prod_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
+      const nextGalleryUrls = galleryItems
+        .filter((item) => item.kind === 'url' && isValidUrlOrPath(item.value))
+        .map((item) => item.value.trim())
+        .slice(0, LIMITS.PRODUCT_GALLERY_MAX);
+
+      const usedSlots = new Set<string>();
+      const uploadAssignments: { id: string; value: string; isNew: boolean }[] = [];
+      galleryItems
+        .filter((item) => item.kind === 'upload')
+        .slice(0, LIMITS.PRODUCT_GALLERY_MAX)
+        .forEach((item) => {
+          if (item.id && !usedSlots.has(item.id)) {
+            usedSlots.add(item.id);
+            uploadAssignments.push({
+              id: item.id,
+              value: item.value,
+              isNew: false,
+            });
+          } else {
+            let slot = 1;
+            let candidate = `${targetId}_g${slot}`;
+            while (usedSlots.has(candidate)) {
+              slot += 1;
+              candidate = `${targetId}_g${slot}`;
+            }
+            usedSlots.add(candidate);
+            uploadAssignments.push({
+              id: candidate,
+              value: item.value,
+              isNew: true,
+            });
+          }
+        });
+      const nextGalleryImageIds = uploadAssignments.map((u) => u.id);
+
       if (editingProduct && !editingProduct.isStarterPreview) {
         await updateDoc(doc(db, 'products', targetId), {
           name: cleanName,
@@ -569,6 +712,8 @@ export function ProductManagerModal({
           description: cleanDesc,
           variants: parsedVariants,
           imageUrl: cleanImageUrl,
+          galleryUrls: nextGalleryUrls,
+          galleryImageIds: nextGalleryImageIds,
           iconKey,
           sourcePlatform,
           sourceUrl: cleanSourceUrl,
@@ -585,6 +730,8 @@ export function ProductManagerModal({
           description: cleanDesc,
           variants: parsedVariants,
           imageUrl: cleanImageUrl,
+          galleryUrls: nextGalleryUrls,
+          galleryImageIds: nextGalleryImageIds,
           iconKey,
           sourcePlatform,
           sourceUrl: cleanSourceUrl,
@@ -596,7 +743,7 @@ export function ProductManagerModal({
         });
       }
 
-      // Save or clear uploaded photo in /productImages/{targetId}
+      // Save or clear uploaded cover photo in /productImages/{targetId}
       if (uploadedImageData) {
         await setDoc(doc(db, 'productImages', targetId), {
           imageData: uploadedImageData,
@@ -609,6 +756,35 @@ export function ProductManagerModal({
         editingProduct.imageUrl.startsWith('data:image/')
       ) {
         await deleteDoc(doc(db, 'productImages', targetId)).catch(() => {});
+      }
+
+      // Save extra gallery uploads to /productImages/{gid}
+      await Promise.all(
+        uploadAssignments.map((item) =>
+          item.isNew
+            ? setDoc(doc(db, 'productImages', item.id), {
+                imageData: item.value,
+                ownerId: user.uid,
+                updatedAt: serverTimestamp(),
+              })
+            : Promise.resolve()
+        )
+      );
+
+      // Delete any removed gallery upload docs
+      if (
+        editingProduct &&
+        !editingProduct.isStarterPreview &&
+        editingProduct.galleryImageIds
+      ) {
+        const keepIds = new Set(nextGalleryImageIds);
+        await Promise.all(
+          editingProduct.galleryImageIds
+            .filter((gid) => !keepIds.has(gid))
+            .map((gid) =>
+              deleteDoc(doc(db, 'productImages', gid)).catch(() => {})
+            )
+        );
       }
 
       // Store private supplier cost & notes strictly in admin-only /productMeta
@@ -1551,6 +1727,19 @@ export function ProductManagerModal({
                         placeholder="ক্রেতা যা দেখবে (যেমন: 1450)"
                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
                       />
+                      {sourceUrl.trim() && isValidExternalUrl(sourceUrl.trim()) && (
+                        <a
+                          href={sourceUrl.trim()}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-emerald-700 hover:underline"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>
+                            {platformLabel(sourcePlatform)} খুলে সঠিক দাম দেখে বসান
+                          </span>
+                        </a>
+                      )}
                     </div>
 
                     <div>
@@ -1640,6 +1829,10 @@ export function ProductManagerModal({
                       maxLength={LIMITS.PRODUCT_DESC_MAX}
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
+                      onBlur={(e) => {
+                        const cleaned = sanitizeProductDescription(e.target.value);
+                        if (cleaned !== e.target.value) setDescription(cleaned);
+                      }}
                       placeholder="পণ্যের ফিচার, কোয়ালিটি বা ডেলিভারি সময় লিখুন..."
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                     />
@@ -1706,6 +1899,92 @@ export function ProductManagerModal({
                         <p className="text-[11px] text-slate-500 mt-1">
                           JPG, PNG বা WebP যেকোনো ছবি আপলোড করলে অটো-কম্প্রেস হয়ে সেভ হবে।
                         </p>
+                      </div>
+
+                      {/* Additional Multi-Image Product Gallery (up to 4 extra photos) */}
+                      <div className="pt-3 border-t border-slate-200/80 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-xs font-bold text-slate-800">
+                            অতিরিক্ত ছবি (গ্যালারি — {galleryItems.length}/
+                            {LIMITS.PRODUCT_GALLERY_MAX})
+                          </label>
+                          <input
+                            ref={galleryFileInputRef}
+                            type="file"
+                            multiple
+                            accept="image/jpeg,image/png,image/webp,image/*"
+                            onChange={(e) => void handleGalleryFilesChange(e)}
+                            className="hidden"
+                          />
+                          <button
+                            type="button"
+                            disabled={
+                              uploadingGallery ||
+                              galleryItems.length >= LIMITS.PRODUCT_GALLERY_MAX
+                            }
+                            onClick={() => galleryFileInputRef.current?.click()}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold bg-slate-900 hover:bg-emerald-600 disabled:bg-slate-300 text-white rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Upload className="w-3 h-3" />
+                            <span>
+                              {uploadingGallery
+                                ? 'প্রসেস হচ্ছে...'
+                                : 'একাধিক ছবি আপলোড'}
+                            </span>
+                          </button>
+                        </div>
+
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            maxLength={LIMITS.IMAGE_URL_MAX}
+                            value={galleryUrlDraft}
+                            onChange={(e) => setGalleryUrlDraft(e.target.value)}
+                            placeholder="অতিরিক্ত ছবির লিংক (https://...)"
+                            className="flex-1 min-w-0 px-3 py-1.5 text-xs border border-slate-300 rounded-lg"
+                          />
+                          <button
+                            type="button"
+                            disabled={
+                              !galleryUrlDraft.trim() ||
+                              galleryItems.length >= LIMITS.PRODUCT_GALLERY_MAX
+                            }
+                            onClick={handleAddGalleryUrl}
+                            className="px-3 py-1.5 text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-50 rounded-lg shrink-0 cursor-pointer"
+                          >
+                            যোগ করুন
+                          </button>
+                        </div>
+
+                        {galleryItems.length > 0 && (
+                          <div className="flex flex-wrap gap-2">
+                            {galleryItems.map((item, idx) => (
+                              <div
+                                key={`${item.id || item.kind}-${idx}`}
+                                className="relative w-16 h-16 rounded-lg overflow-hidden border border-slate-200 bg-white group"
+                              >
+                                <img
+                                  src={item.value}
+                                  alt={`গ্যালারি ছবি ${idx + 1}`}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-contain"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setGalleryItems((prev) =>
+                                      prev.filter((_, i) => i !== idx)
+                                    )
+                                  }
+                                  aria-label="ছবি সরান"
+                                  className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center shadow cursor-pointer"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap gap-1.5">
