@@ -707,7 +707,7 @@ function StorefrontApp() {
                 অ্যাডমিন প্যানেল
               </button>
             )}
-            <span>শুধুমাত্র অনলাইন পেমেন্ট</span>
+            <span>ক্যাশ অন ডেলিভারি ও অনলাইন পেমেন্ট</span>
             <span>© ২০২৬ ecohue.com</span>
           </div>
         </div>

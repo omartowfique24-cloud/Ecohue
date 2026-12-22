@@ -5,7 +5,7 @@ export type SourcePlatform = 'ecohue' | 'amazon' | 'daraz' | 'alibaba' | 'other'
 export type SourceFilter = 'all' | SourcePlatform;
 export type OrderStatus = 'pending' | 'confirmed' | 'shipped' | 'delivered' | 'cancelled';
 export type DeliveryArea = 'inside_dhaka' | 'outside_dhaka';
-export type PaymentMethod = 'bKash' | 'Nagad' | 'Rocket' | 'Card';
+export type PaymentMethod = 'COD' | 'bKash' | 'Nagad' | 'Rocket' | 'Card';
 
 export type IconKey =
   | 'tshirt'
@@ -226,6 +226,23 @@ export function statusLabelBn(status: OrderStatus): string {
       return 'ডেলিভারড';
     case 'cancelled':
       return 'বাতিল';
+  }
+}
+
+export function paymentMethodLabelBn(method: PaymentMethod | string): string {
+  switch (method) {
+    case 'COD':
+      return 'ক্যাশ অন ডেলিভারি (COD)';
+    case 'bKash':
+      return 'বিকাশ (bKash)';
+    case 'Nagad':
+      return 'নগদ (Nagad)';
+    case 'Rocket':
+      return 'রকেট (Rocket)';
+    case 'Card':
+      return 'কার্ড (Card)';
+    default:
+      return String(method);
   }
 }
 

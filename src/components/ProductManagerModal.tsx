@@ -49,6 +49,7 @@ import {
   isValidExternalUrl,
   isValidUrlOrPath,
   LIMITS,
+  paymentMethodLabelBn,
   platformLabel,
   SOURCE_PLATFORMS,
   statusLabelBn,
@@ -673,7 +674,7 @@ export function ProductManagerModal({
       `মোবাইল: ${order.customerPhone}\n` +
       `এলাকা: ${areaText}\n` +
       `ঠিকানা: ${order.deliveryAddress}\n` +
-      `পেমেন্ট: ${order.paymentMethod}`;
+      `পেমেন্ট: ${paymentMethodLabelBn(order.paymentMethod)}`;
     try {
       await navigator.clipboard.writeText(text);
       setCopiedOrderId(order.id);
@@ -1598,7 +1599,7 @@ export function ProductManagerModal({
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-700 bg-slate-50 border border-slate-200/70 rounded-lg px-2.5 py-1.5">
                               <span className="inline-flex items-center gap-1 font-semibold text-slate-900">
                                 <CreditCard className="w-3.5 h-3.5 text-emerald-600" />
-                                <span>পেমেন্ট: {order.paymentMethod}</span>
+                                <span>পেমেন্ট: {paymentMethodLabelBn(order.paymentMethod)}</span>
                               </span>
                               {order.paymentTrxId && (
                                 <span className="font-mono">

@@ -114,8 +114,8 @@ export function HeroSection({
           <div className="flex items-start gap-3">
             <Wallet className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">শুধুমাত্র অনলাইন পেমেন্ট</h2>
-              <p className="text-xs text-slate-600 mt-0.5">bKash · Nagad · Rocket · কার্ড পেমেন্ট</p>
+              <h2 className="text-sm font-semibold text-slate-900">ক্যাশ অন ডেলিভারি ও অনলাইন পেমেন্ট</h2>
+              <p className="text-xs text-slate-600 mt-0.5">ক্যাশ অন ডেলিভারি · bKash · Nagad · Rocket · কার্ড</p>
             </div>
           </div>
           <div className="flex items-start gap-3">

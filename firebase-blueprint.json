@@ -192,12 +192,12 @@
         },
         "paymentMethod": {
           "type": "string",
-          "enum": ["bKash", "Nagad", "Rocket", "Card"]
+          "enum": ["COD", "bKash", "Nagad", "Rocket", "Card"]
         },
         "paymentTrxId": {
           "type": "string",
           "maxLength": 60,
-          "description": "Transaction ID provided by buyer during online-only payment checkout."
+          "description": "Transaction ID provided by buyer for online payment methods (optional/empty for COD)."
         },
         "paymentSender": {
           "type": "string",
@@ -373,7 +373,7 @@
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
-      "description": "Private customer order records containing PII and payment TrxID; online-only payment."
+      "description": "Private customer order records containing PII and payment method (COD or online payment with TrxID)."
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserAccount" },

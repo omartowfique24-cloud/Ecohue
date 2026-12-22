@@ -155,7 +155,7 @@ service cloud.firestore {
         data.deliveryArea in ['inside_dhaka', 'outside_dhaka'] &&
         data.deliveryCharge is number && data.deliveryCharge >= 0 && data.deliveryCharge <= 5000 &&
         data.deliveryAddress is string && data.deliveryAddress.size() >= 4 && data.deliveryAddress.size() <= 400 &&
-        data.paymentMethod in ['bKash', 'Nagad', 'Rocket', 'Card'] &&
+        data.paymentMethod in ['COD', 'bKash', 'Nagad', 'Rocket', 'Card'] &&
         (!('paymentTrxId' in data) || (data.paymentTrxId is string && data.paymentTrxId.size() <= 60)) &&
         (!('paymentSender' in data) || (data.paymentSender is string && data.paymentSender.size() <= 30)) &&
         data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 2000 &&
@@ -321,8 +321,10 @@ service cloud.firestore {
         isValidOrder(incoming()) &&
         incoming().userId == request.auth.uid &&
         incoming().status == 'pending' &&
-        incoming().paymentTrxId is string &&
-        incoming().paymentTrxId.size() >= 4 &&
+        (
+          incoming().paymentMethod == 'COD' ||
+          (incoming().paymentTrxId is string && incoming().paymentTrxId.size() >= 4)
+        ) &&
         !('supplierOrderId' in incoming()) &&
         !('courierName' in incoming()) &&
         !('trackingCode' in incoming()) &&

@@ -18,6 +18,7 @@ import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   formatBDT,
   LIMITS,
+  paymentMethodLabelBn,
   platformLabel,
   type CartItem,
   type DeliveryArea,
@@ -125,8 +126,13 @@ export function CartDrawer({
     const cleanName = customerName.trim().slice(0, LIMITS.CUSTOMER_NAME_MAX);
     const cleanPhone = customerPhone.trim().slice(0, LIMITS.CUSTOMER_PHONE_MAX);
     const cleanAddress = deliveryAddress.trim().slice(0, LIMITS.ADDRESS_MAX);
-    const cleanSender = paymentSender.trim().slice(0, LIMITS.PAYMENT_SENDER_MAX);
-    const cleanTrxId = paymentTrxId.trim().slice(0, LIMITS.PAYMENT_TRX_MAX);
+    const isCOD = paymentMethod === 'COD';
+    const cleanSender = isCOD
+      ? ''
+      : paymentSender.trim().slice(0, LIMITS.PAYMENT_SENDER_MAX);
+    const cleanTrxId = isCOD
+      ? ''
+      : paymentTrxId.trim().slice(0, LIMITS.PAYMENT_TRX_MAX);
 
     if (!cleanName) {
       setFormError('অনুগ্রহ করে আপনার নাম লিখুন।');
@@ -140,7 +146,7 @@ export function CartDrawer({
       setFormError('সম্পূর্ণ ডেলিভারি ঠিকানা লিখুন।');
       return;
     }
-    if (cleanTrxId.length < LIMITS.PAYMENT_TRX_MIN) {
+    if (!isCOD && cleanTrxId.length < LIMITS.PAYMENT_TRX_MIN) {
       setFormError('অনুগ্রহ করে সঠিক পেমেন্ট Transaction ID (TrxID) লিখুন।');
       return;
     }
@@ -184,20 +190,20 @@ export function CartDrawer({
       const orderRef = `EC-${docRef.id.slice(0, 6).toUpperCase()}`;
 
       const whatsappMessage =
-        `নতুন পেইড অর্ডার — ${settings.storeName} (${orderRef})\n\n` +
+        `${isCOD ? 'নতুন ক্যাশ অন ডেলিভারি অর্ডার' : 'নতুন পেইড অর্ডার'} — ${settings.storeName} (${orderRef})\n\n` +
         `মূল কোম্পানি (ডেলিভারি): ${fulfillmentPartner}\n` +
         `ক্রেতার নাম: ${cleanName}\n` +
         `ইমেইল: ${user.email || ''}\n` +
         `মোবাইল: ${cleanPhone}\n` +
         `ঠিকানা: ${cleanAddress}\n` +
         `এলাকা: ${areaText}\n` +
-        `পেমেন্ট: ${paymentMethod}\n` +
-        `TrxID: ${cleanTrxId}\n` +
+        `পেমেন্ট: ${paymentMethodLabelBn(paymentMethod)}\n` +
+        (cleanTrxId ? `TrxID: ${cleanTrxId}\n` : '') +
         (cleanSender ? `প্রেরক: ${cleanSender}\n` : '') +
         `\nঅর্ডারকৃত পণ্য:\n${itemLines}\n\n` +
         `সাবটোটাল: ${formatBDT(subtotal)}\n` +
         `ডেলিভারি চার্জ: ${formatBDT(deliveryCharge)}\n` +
-        `সর্বমোট পেইড: ${formatBDT(total)}`;
+        `${isCOD ? 'প্রদেয় মোট' : 'সর্বমোট পেইড'}: ${formatBDT(total)}`;
 
       const cleanWa =
         settings.whatsappNumber.replace(/[^0-9]/g, '') || '8801700000000';
@@ -301,15 +307,17 @@ export function CartDrawer({
                 <div className="flex justify-between">
                   <span className="text-slate-600">পেমেন্ট পদ্ধতি:</span>
                   <span className="font-semibold text-slate-900">
-                    {receipt.paymentMethod}
+                    {paymentMethodLabelBn(receipt.paymentMethod)}
                   </span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-600">TrxID:</span>
-                  <span className="font-mono font-semibold text-slate-900">
-                    {receipt.paymentTrxId}
-                  </span>
-                </div>
+                {receipt.paymentTrxId && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">TrxID:</span>
+                    <span className="font-mono font-semibold text-slate-900">
+                      {receipt.paymentTrxId}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between pt-2 border-t border-slate-200">
                   <span className="text-slate-600">সর্বমোট বিল:</span>
                   <span className="font-bold text-emerald-700 tabular-nums">
@@ -324,7 +332,11 @@ export function CartDrawer({
                 rel="noopener noreferrer"
                 className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-lg transition-colors mb-3"
               >
-                <span>WhatsApp-এ পেমেন্ট নিশ্চিত করুন</span>
+                <span>
+                  {receipt.paymentMethod === 'COD'
+                    ? 'WhatsApp-এ অর্ডার নিশ্চিত করুন'
+                    : 'WhatsApp-এ পেমেন্ট নিশ্চিত করুন'}
+                </span>
                 <ExternalLink className="w-4 h-4" />
               </a>
 
@@ -577,99 +589,107 @@ export function CartDrawer({
                   <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
                     <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
                       <CreditCard className="w-4 h-4 text-emerald-600" />
-                      <span>অনলাইন পেমেন্ট (পেমেন্ট ছাড়া অর্ডার নেওয়া হয় না)</span>
+                      <span>পেমেন্ট পদ্ধতি বেছে নিন</span>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
-                      {(['bKash', 'Nagad', 'Rocket', 'Card'] as PaymentMethod[]).map(
-                        (method) => (
-                          <button
-                            key={method}
-                            type="button"
-                            onClick={() => setPaymentMethod(method)}
-                            className={`px-3 py-2 text-xs font-bold rounded-lg border transition-colors cursor-pointer ${
-                              paymentMethod === method
-                                ? 'bg-emerald-600 text-white border-emerald-600'
-                                : 'bg-white text-slate-700 border-slate-300 hover:border-emerald-600'
-                            }`}
-                          >
-                            {method === 'bKash'
-                              ? 'বিকাশ (bKash)'
-                              : method === 'Nagad'
-                              ? 'নগদ (Nagad)'
-                              : method === 'Rocket'
-                              ? 'রকেট (Rocket)'
-                              : 'কার্ড (Card)'}
-                          </button>
-                        )
-                      )}
-                    </div>
-
-                    <div className="bg-white border border-emerald-200 rounded-lg p-2.5 text-xs text-slate-700 space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span>
-                          পেমেন্ট নম্বর:{' '}
-                          <strong className="font-mono text-slate-900">
-                            {payNumber}
-                          </strong>
-                        </span>
+                      {(
+                        ['COD', 'bKash', 'Nagad', 'Rocket', 'Card'] as PaymentMethod[]
+                      ).map((method) => (
                         <button
+                          key={method}
                           type="button"
-                          onClick={() => void handleCopyPayNumber()}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded cursor-pointer hover:bg-emerald-100"
+                          onClick={() => setPaymentMethod(method)}
+                          className={`px-3 py-2 text-xs font-bold rounded-lg border transition-colors cursor-pointer ${
+                            method === 'COD' ? 'col-span-2' : ''
+                          } ${
+                            paymentMethod === method
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-white text-slate-700 border-slate-300 hover:border-emerald-600'
+                          }`}
                         >
-                          {copiedNumber ? (
-                            <>
-                              <Check className="w-3 h-3" />
-                              <span>কপি হয়েছে</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3 h-3" />
-                              <span>কপি</span>
-                            </>
-                          )}
+                          {paymentMethodLabelBn(method)}
                         </button>
+                      ))}
+                    </div>
+
+                    {paymentMethod === 'COD' ? (
+                      <div className="bg-white border border-emerald-200 rounded-lg p-3 text-xs text-slate-700 leading-relaxed">
+                        পণ্য হাতে পেয়ে ডেলিভারি ম্যানকে মোট{' '}
+                        <strong className="text-emerald-700 tabular-nums">
+                          {formatBDT(total)}
+                        </strong>{' '}
+                        নগদ পরিশোধ করবেন। অর্ডার কনফার্ম হলে সরাসরি মূল কোম্পানিতে পাঠানো হবে।
                       </div>
-                      <p className="text-[11px] text-slate-500">
-                        মোট <strong className="text-emerald-700">{formatBDT(total)}</strong>{' '}
-                        পাঠিয়ে নিচে Transaction ID (TrxID) লিখুন। যাচাই শেষে অর্ডার সরাসরি মূল কোম্পানিতে পাঠানো হবে।
-                      </p>
-                    </div>
+                    ) : (
+                      <>
+                        <div className="bg-white border border-emerald-200 rounded-lg p-2.5 text-xs text-slate-700 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span>
+                              পেমেন্ট নম্বর:{' '}
+                              <strong className="font-mono text-slate-900">
+                                {payNumber}
+                              </strong>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyPayNumber()}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded cursor-pointer hover:bg-emerald-100"
+                            >
+                              {copiedNumber ? (
+                                <>
+                                  <Check className="w-3 h-3" />
+                                  <span>কপি হয়েছে</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3 h-3" />
+                                  <span>কপি</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                          <p className="text-[11px] text-slate-500">
+                            মোট <strong className="text-emerald-700">{formatBDT(total)}</strong>{' '}
+                            পাঠিয়ে নিচে Transaction ID (TrxID) লিখুন। যাচাই শেষে অর্ডার সরাসরি মূল কোম্পানিতে পাঠানো হবে।
+                          </p>
+                        </div>
 
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Transaction ID (TrxID) *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        minLength={LIMITS.PAYMENT_TRX_MIN}
-                        maxLength={LIMITS.PAYMENT_TRX_MAX}
-                        value={paymentTrxId}
-                        onChange={(e) => setPaymentTrxId(e.target.value)}
-                        placeholder="যেমন: BL93K28X7Q"
-                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
-                      />
-                    </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">
+                            Transaction ID (TrxID) *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            minLength={LIMITS.PAYMENT_TRX_MIN}
+                            maxLength={LIMITS.PAYMENT_TRX_MAX}
+                            value={paymentTrxId}
+                            onChange={(e) => setPaymentTrxId(e.target.value)}
+                            placeholder="যেমন: BL93K28X7Q"
+                            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
+                          />
+                        </div>
 
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        {paymentMethod === 'Card'
-                          ? 'কার্ডের শেষ ৪ ডিজিট'
-                          : 'যে নম্বর থেকে টাকা পাঠিয়েছেন'}
-                      </label>
-                      <input
-                        type="text"
-                        maxLength={LIMITS.PAYMENT_SENDER_MAX}
-                        value={paymentSender}
-                        onChange={(e) => setPaymentSender(e.target.value)}
-                        placeholder={
-                          paymentMethod === 'Card' ? 'যেমন: 4242' : '01XXXXXXXXX'
-                        }
-                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
-                      />
-                    </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">
+                            {paymentMethod === 'Card'
+                              ? 'কার্ডের শেষ ৪ ডিজিট'
+                              : 'যে নম্বর থেকে টাকা পাঠিয়েছেন'}
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={LIMITS.PAYMENT_SENDER_MAX}
+                            value={paymentSender}
+                            onChange={(e) => setPaymentSender(e.target.value)}
+                            placeholder={
+                              paymentMethod === 'Card' ? 'যেমন: 4242' : '01XXXXXXXXX'
+                            }
+                            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
+                          />
+                        </div>
+                      </>
+                    )}
                   </div>
 
                   <button
@@ -678,7 +698,9 @@ export function CartDrawer({
                     className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white text-sm font-bold rounded-lg transition-colors cursor-pointer"
                   >
                     {submitting
-                      ? 'পেমেন্ট যাচাই ও অর্ডার পাঠানো হচ্ছে...'
+                      ? 'অর্ডার পাঠানো হচ্ছে...'
+                      : paymentMethod === 'COD'
+                      ? `অর্ডার কনফার্ম করুন (${formatBDT(total)})`
                       : `পেমেন্ট করে অর্ডার সম্পন্ন করুন (${formatBDT(total)})`}
                   </button>
                 </form>
