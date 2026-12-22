@@ -25,6 +25,7 @@ import {
   MapPin,
   Package,
   Plus,
+  Search,
   Send,
   Settings,
   ShieldCheck,
@@ -171,6 +172,8 @@ export function ProductManagerModal({
   const [otpInputByOrder, setOtpInputByOrder] = useState<Record<string, string>>({});
   const [otpErrorByOrder, setOtpErrorByOrder] = useState<Record<string, string>>({});
   const [otpBusyOrderId, setOtpBusyOrderId] = useState<string | null>(null);
+  const [orderTrackQuery, setOrderTrackQuery] = useState('');
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
 
   // Admin-only Accounts state
   const [accounts, setAccounts] = useState<UserAccountRecord[]>([]);
@@ -657,15 +660,25 @@ export function ProductManagerModal({
   ) => {
     try {
       const targetOrder = orders.find((o) => o.id === orderId);
+      const needsOtpBeforeDelivered =
+        isAdmin &&
+        nextStatus === 'delivered' &&
+        targetOrder &&
+        !targetOrder.otpVerified;
+
+      const effectiveStatus: OrderStatus = needsOtpBeforeDelivered
+        ? 'shipped'
+        : nextStatus;
+
       const shouldAutoOtp =
         isAdmin &&
-        nextStatus === 'shipped' &&
+        (effectiveStatus === 'shipped' || needsOtpBeforeDelivered) &&
         targetOrder &&
         !targetOrder.deliveryOtp;
       const generatedOtp = shouldAutoOtp ? generateDeliveryOtp() : undefined;
 
       await updateDoc(doc(db, 'orders', orderId), {
-        status: nextStatus,
+        status: effectiveStatus,
         ...(generatedOtp ? { deliveryOtp: generatedOtp, otpVerified: false } : {}),
         updatedAt: serverTimestamp(),
       });
@@ -674,7 +687,7 @@ export function ProductManagerModal({
           o.id === orderId
             ? {
                 ...o,
-                status: nextStatus,
+                status: effectiveStatus,
                 ...(generatedOtp
                   ? { deliveryOtp: generatedOtp, otpVerified: false }
                   : {}),
@@ -682,12 +695,19 @@ export function ProductManagerModal({
             : o
         )
       );
-      if (generatedOtp) {
+      setConfirmCancelId(null);
+      if (needsOtpBeforeDelivered) {
+        onToast(
+          generatedOtp
+            ? `ডেলিভারড করার আগে ক্রেতাকে OTP (${generatedOtp}) পাঠিয়ে নিচে যাচাই করুন!`
+            : `ডেলিভারড করার আগে নিচে ক্রেতার OTP (${targetOrder.deliveryOtp}) যাচাই করুন!`
+        );
+      } else if (generatedOtp) {
         onToast(
           `অর্ডার "শিপড" হয়েছে এবং ডেলিভারি OTP (${generatedOtp}) তৈরি হয়েছে!`
         );
       } else {
-        onToast(`অর্ডার স্ট্যাটাস "${statusLabelBn(nextStatus)}" করা হয়েছে।`);
+        onToast(`অর্ডার স্ট্যাটাস "${statusLabelBn(effectiveStatus)}" করা হয়েছে।`);
       }
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
@@ -1622,8 +1642,54 @@ export function ProductManagerModal({
               )}
 
               {/* TAB 2: Orders + Admin Dropship Supplier Fulfillment Links */}
-              {activeTab === 'orders' && (
+              {activeTab === 'orders' && (() => {
+                const trackQ = orderTrackQuery.trim().toLowerCase();
+                const visibleOrders = trackQ
+                  ? orders.filter((o) => {
+                      const ref = formatOrderRef(o.id).toLowerCase();
+                      const trx = (o.paymentTrxId || '').toLowerCase();
+                      const code = (o.trackingCode || '').toLowerCase();
+                      const nameMatch = isAdmin
+                        ? o.customerName.toLowerCase().includes(trackQ) ||
+                          o.customerPhone.toLowerCase().includes(trackQ)
+                        : false;
+                      return (
+                        ref.includes(trackQ) ||
+                        o.id.toLowerCase().includes(trackQ) ||
+                        trx.includes(trackQ) ||
+                        code.includes(trackQ) ||
+                        nameMatch
+                      );
+                    })
+                  : orders;
+
+                return (
                 <div className="space-y-4">
+                  {/* Live tracking search by Transaction ID (TrxID), Order Ref, or Tracking Code */}
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={orderTrackQuery}
+                      onChange={(e) => setOrderTrackQuery(e.target.value)}
+                      placeholder={
+                        isAdmin
+                          ? 'TrxID, অর্ডার নং (EC-...), ফোন বা নাম দিয়ে খুঁজুন...'
+                          : 'Transaction ID (TrxID) বা অর্ডার নং (EC-...) দিয়ে ট্র্যাক করুন...'
+                      }
+                      className="w-full pl-9 pr-16 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
+                    />
+                    {orderTrackQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setOrderTrackQuery('')}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                      >
+                        মুছুন
+                      </button>
+                    )}
+                  </div>
+
                   {ordersError && (
                     <p className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
                       {ordersError}
@@ -1640,12 +1706,24 @@ export function ProductManagerModal({
                         এখনো কোনো অর্ডার পাওয়া যায়নি।
                       </p>
                     </div>
+                  ) : visibleOrders.length === 0 ? (
+                    <div className="py-10 text-center text-slate-500 bg-slate-50 rounded-xl border border-slate-200 px-4">
+                      <p className="text-sm font-semibold text-slate-700 mb-1">
+                        এই Transaction ID / অর্ডার নম্বরে কোনো অর্ডার পাওয়া যায়নি।
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        সঠিক TrxID অথবা EC-... নম্বর লিখে আবার চেষ্টা করুন।
+                      </p>
+                    </div>
                   ) : (
                     <div className="space-y-3">
-                      {orders.map((order) => {
+                      {visibleOrders.map((order) => {
                         const suppliers = isAdmin
                           ? findOrderSuppliers(order.itemsSummary)
                           : [];
+                        const canCustomerCancel =
+                          order.status === 'pending' ||
+                          order.status === 'confirmed';
                         return (
                           <div
                             key={order.id}
@@ -1684,23 +1762,51 @@ export function ProductManagerModal({
                                   </select>
                                 ) : (
                                   <>
-                                    <span className="text-xs font-semibold text-emerald-700">
+                                    <span
+                                      className={`text-xs font-semibold ${
+                                        order.status === 'cancelled'
+                                          ? 'text-red-600'
+                                          : 'text-emerald-700'
+                                      }`}
+                                    >
                                       {statusLabelBn(order.status)}
                                     </span>
-                                    {order.status === 'pending' && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleOrderStatusChange(
-                                            order.id,
-                                            'cancelled'
-                                          )
-                                        }
-                                        className="text-xs font-semibold text-red-600 hover:underline cursor-pointer"
-                                      >
-                                        বাতিল
-                                      </button>
-                                    )}
+                                    {canCustomerCancel &&
+                                      (confirmCancelId === order.id ? (
+                                        <span className="inline-flex items-center gap-1.5 bg-red-50 border border-red-200 px-2 py-0.5 rounded">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              void handleOrderStatusChange(
+                                                order.id,
+                                                'cancelled'
+                                              )
+                                            }
+                                            className="text-[11px] font-bold text-red-700 hover:underline cursor-pointer"
+                                          >
+                                            নিশ্চিত বাতিল
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setConfirmCancelId(null)
+                                            }
+                                            className="text-[11px] font-semibold text-slate-600 hover:underline cursor-pointer"
+                                          >
+                                            না
+                                          </button>
+                                        </span>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setConfirmCancelId(order.id)
+                                          }
+                                          className="text-xs font-semibold text-red-600 hover:underline cursor-pointer"
+                                        >
+                                          বাতিল করুন
+                                        </button>
+                                      ))}
                                   </>
                                 )}
                                 {isAdmin && (
@@ -1816,8 +1922,15 @@ export function ProductManagerModal({
                                       বর্তমান লোকেশন:{' '}
                                       <strong>
                                         {order.currentLocation ||
-                                          (order.supplierDispatched
+                                          (order.status === 'delivered'
+                                            ? 'ডেলিভারি সম্পন্ন হয়েছে'
+                                            : order.status === 'shipped'
+                                            ? 'ডেলিভারির পথে (কুরিয়ার / রাইডার)'
+                                            : order.supplierDispatched ||
+                                              order.status === 'confirmed'
                                             ? 'মূল কোম্পানিতে প্রসেসিং চলছে'
+                                            : order.paymentMethod === 'COD'
+                                            ? 'অর্ডার গৃহীত — কনফার্মেশনের অপেক্ষায়'
                                             : 'পেমেন্ট যাচাই ও প্রক্রিয়াধীন')}
                                       </strong>
                                     </span>
@@ -2125,7 +2238,8 @@ export function ProductManagerModal({
                     </div>
                   )}
                 </div>
-              )}
+                );
+              })()}
 
               {/* TAB: Registered Accounts (STRICTLY ADMIN ONLY) */}
               {isAdmin && activeTab === 'accounts' && (

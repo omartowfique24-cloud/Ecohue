@@ -357,7 +357,7 @@ service cloud.firestore {
           ) ||
           (
             existing().userId == request.auth.uid &&
-            existing().status == 'pending' &&
+            existing().status in ['pending', 'confirmed'] &&
             incoming().status == 'cancelled' &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
           )
