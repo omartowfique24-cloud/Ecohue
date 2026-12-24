@@ -487,7 +487,7 @@ export function ProductManagerModal({
           const data = d.data();
           return {
             id: d.id,
-            displayName: String(data.displayName || 'Ecohue ক্রেতা'),
+            displayName: String(data.displayName || 'KalyxBD ক্রেতা'),
             email: String(data.email || ''),
             photoURL: data.photoURL ? String(data.photoURL) : '',
             createdAtMs: data.createdAt?.toMillis
@@ -888,14 +888,27 @@ export function ProductManagerModal({
     setSeeding(true);
     setProductError('');
     try {
+      const existingSnap = await getDocs(collection(db, 'products'));
+      const existingIds = new Set(existingSnap.docs.map((d) => d.id));
+      const toAdd = STARTER_PRODUCTS.filter((item) => {
+        const id = item.id.replace(/[^a-zA-Z0-9_-]/g, '-');
+        return !existingIds.has(id);
+      });
+
+      if (toAdd.length === 0) {
+        onToast('সব প্রস্তুত পণ্য আগেই আপনার স্টোরে যোগ করা আছে!');
+        return;
+      }
+
       await Promise.all(
-        STARTER_PRODUCTS.map((item) => {
+        toAdd.map((item) => {
           const id = item.id.replace(/[^a-zA-Z0-9_-]/g, '-');
-          return setDoc(doc(db, 'products', id), {
+          const docData: Record<string, unknown> = {
             name: item.name,
             category: item.category,
             saleMode: 'dropship',
             price: item.price,
+            originalPrice: item.originalPrice ?? 0,
             description: item.description,
             variants: item.variants,
             imageUrl: item.imageUrl,
@@ -907,13 +920,17 @@ export function ProductManagerModal({
             ownerId: user.uid,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
-          });
+          };
+          if (typeof item.stockQty === 'number') {
+            docData.stockQty = item.stockQty;
+          }
+          return setDoc(doc(db, 'products', id), docData);
         })
       );
       onProductsChanged();
-      onToast('৮টি স্টার্টার পণ্য ক্লাউডে সংরক্ষিত হয়েছে!');
+      onToast(`নতুন ${toAdd.length} টি প্রস্তুত পণ্য (পোশাক, ঘড়ি ও পাওয়ার ব্যাংকসহ) ক্লাউডে যোগ হয়েছে!`);
     } catch (err) {
-      setProductError('স্টার্টার পণ্য যোগ করতে সমস্যা হয়েছে।');
+      setProductError('প্রস্তুত পণ্য যোগ করতে সমস্যা হয়েছে।');
       handleFirestoreError(err, OperationType.WRITE, 'products');
     } finally {
       setSeeding(false);
@@ -1055,7 +1072,7 @@ export function ProductManagerModal({
     const waPhone = normalizeBdPhoneForWa(order.customerPhone);
     const ref = formatOrderRef(order.id);
     const message =
-      `Ecohue ডেলিভারি OTP — অর্ডার ${ref}\n\n` +
+      `KalyxBD ডেলিভারি OTP — অর্ডার ${ref}\n\n` +
       `প্রিয় ${order.customerName},\n` +
       `আপনার অর্ডারটি ডেলিভারির জন্য প্রস্তুত। পণ্য হাতে পাওয়ার পর ডেলিভারি ম্যানকে এই OTP কোডটি দিন:\n\n` +
       `OTP: ${order.deliveryOtp}\n\n` +
@@ -1384,10 +1401,9 @@ export function ProductManagerModal({
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
-              src={settings.logoUrl}
+              src="/pwa-192x192.png"
               alt={settings.storeName}
-              referrerPolicy="no-referrer"
-              className="w-9 h-9 rounded-xl object-contain shrink-0"
+              className="w-9 h-9 rounded-xl object-cover shrink-0"
             />
             <div className="min-w-0">
               <h2 className="text-lg font-bold text-slate-900 truncate">
@@ -1496,7 +1512,7 @@ export function ProductManagerModal({
               সাইন আপ বা লগ ইন করুন
             </h3>
             <p className="text-sm text-slate-600 max-w-md mx-auto mb-5 leading-relaxed">
-              Google অ্যাকাউন্ট অথবা Ecohue-তে নতুন ইমেইল ও পাসওয়ার্ড অ্যাকাউন্ট খুলে অর্ডার করতে পারবেন।
+              Google অ্যাকাউন্ট অথবা KalyxBD-তে নতুন ইমেইল ও পাসওয়ার্ড অ্যাকাউন্ট খুলে অর্ডার করতে পারবেন।
             </p>
             {authError && (
               <p
@@ -1583,14 +1599,14 @@ export function ProductManagerModal({
               {/* TAB 1: Product Form (ADMIN ONLY) */}
               {isAdmin && activeTab === 'product' && (
                 <form onSubmit={handleProductSubmit} className="space-y-4">
-                  {cloudProductCount === 0 && !editingProduct && (
+                  {!editingProduct && (
                     <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
                         <h4 className="text-sm font-bold text-emerald-900">
-                          প্রস্তুত নমুনা পণ্য ক্লাউডে যোগ করবেন?
+                          প্রস্তুত পোশাক, ঘড়ি ও পাওয়ার ব্যাংক যোগ করবেন?
                         </h4>
                         <p className="text-xs text-emerald-800/80 mt-0.5">
-                          এক ক্লিকেই নমুনা পণ্যগুলো সেভ হবে; পরে আপনার Daraz/Amazon/Alibaba লিংক ও দাম বসিয়ে দিন।
+                          এক ক্লিকেই যেগুলো এখনো আপনার স্টোরে নেই সেগুলো ক্লাউডে যুক্ত হবে (আগের কোনো পণ্য পরিবর্তন হবে না)।
                         </p>
                       </div>
                       <button
@@ -1601,7 +1617,11 @@ export function ProductManagerModal({
                       >
                         <Sparkles className="w-3.5 h-3.5" />
                         <span>
-                          {seeding ? 'সেভ হচ্ছে...' : 'স্টার্টার পণ্য সেভ করুন'}
+                          {seeding
+                            ? 'যোগ হচ্ছে...'
+                            : cloudProductCount === 0
+                            ? 'সব স্টার্টার পণ্য যোগ করুন'
+                            : 'নতুন নমুনা পণ্য যোগ করুন'}
                         </span>
                       </button>
                     </div>
@@ -1626,7 +1646,7 @@ export function ProductManagerModal({
                     >
                       <p className="text-sm font-bold">ড্রপশিপ মোড</p>
                       <p className="text-[11px] text-slate-600 mt-0.5">
-                        ক্রেতা Ecohue থেকে অর্ডার করবে; আপনি সাপ্লায়ার থেকে পাঠাবেন।
+                        ক্রেতা KalyxBD থেকে অর্ডার করবে; আপনি সাপ্লায়ার থেকে পাঠাবেন।
                       </p>
                     </button>
                     <button
@@ -2974,7 +2994,7 @@ export function ProductManagerModal({
                   <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex items-center justify-between gap-4">
                     <div>
                       <p className="text-xs font-semibold text-emerald-800">
-                        ecohue.com — শুধুমাত্র আপনি দেখতে পারবেন
+                        KalyxBD — শুধুমাত্র আপনি দেখতে পারবেন
                       </p>
                       <h3 className="text-lg font-bold text-slate-900 mt-0.5">
                         মোট নিবন্ধিত অ্যাকাউন্ট
@@ -3123,7 +3143,7 @@ export function ProductManagerModal({
                       }}
                       className="mt-1.5 text-xs font-semibold text-emerald-700 hover:underline cursor-pointer"
                     >
-                      ডিফল্ট Ecohue লোগো ব্যবহার করুন
+                      ডিফল্ট KalyxBD লোগো ব্যবহার করুন
                     </button>
                   </div>
 
@@ -3200,7 +3220,7 @@ export function ProductManagerModal({
                           maxLength={LIMITS.BANK_HOLDER_MAX}
                           value={bankAccountName}
                           onChange={(e) => setBankAccountName(e.target.value)}
-                          placeholder="যেমন: Ecohue / আপনার নাম"
+                          placeholder="যেমন: KalyxBD / আপনার নাম"
                           className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                         />
                       </div>
@@ -3265,7 +3285,7 @@ export function ProductManagerModal({
                           maxLength={LIMITS.SUPPORT_EMAIL_MAX}
                           value={supportEmail}
                           onChange={(e) => setSupportEmail(e.target.value)}
-                          placeholder="support@ecohue.com"
+                          placeholder="support@kalyxbd.com"
                           className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                         />
                       </div>
@@ -3318,7 +3338,7 @@ export function ProductManagerModal({
                         maxLength={LIMITS.AFFILIATE_TAG_MAX}
                         value={amazonAffiliateTag}
                         onChange={(e) => setAmazonAffiliateTag(e.target.value)}
-                        placeholder="যেমন: ecohue-20"
+                        placeholder="যেমন: kalyxbd-20"
                         className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg font-mono"
                       />
                       <p className="text-[11px] text-slate-500 mt-1">

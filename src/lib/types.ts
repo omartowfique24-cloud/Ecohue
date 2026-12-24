@@ -156,7 +156,7 @@ export const LIMITS = {
 export const WHATSAPP_PATTERN = /^[0-9]+$/;
 
 export const SOURCE_PLATFORMS: { key: SourcePlatform; label: string }[] = [
-  { key: 'ecohue', label: 'Ecohue' },
+  { key: 'ecohue', label: 'KalyxBD' },
   { key: 'amazon', label: 'Amazon' },
   { key: 'daraz', label: 'Daraz' },
   { key: 'alibaba', label: 'Alibaba' },
@@ -174,7 +174,7 @@ export function platformLabel(platform?: SourcePlatform): string {
     case 'other':
       return 'পার্টনার ব্র্যান্ড';
     default:
-      return 'Ecohue';
+      return 'KalyxBD';
   }
 }
 

@@ -127,22 +127,19 @@ function playCancelAlertChime() {
 
 function resolveLogoUrl(url?: string, customLogo?: string): string {
   if (customLogo) return customLogo;
-  if (!url || url === LEGACY_DEFAULT_LOGO) return '/pwa-192x192.png';
+  if (!url || url === LEGACY_DEFAULT_LOGO || url === '/pwa-192x192.png') {
+    return '/kalyxbd-logo.png';
+  }
   return url;
 }
 
 function syncHeadBranding(settings: StoreSettings) {
   document.title = `${settings.storeName} — পোশাক ও ইলেকট্রনিক্স অনলাইন শপ`;
-  const resolved = resolveLogoUrl(settings.logoUrl);
   const iconLinks = document.querySelectorAll<HTMLLinkElement>(
     'link[rel="icon"], link[rel="shortcut icon"]'
   );
   iconLinks.forEach((link) => {
-    if (resolved && resolved !== '/pwa-192x192.png') {
-      link.href = resolved;
-    } else {
-      link.href = '/favicon.png';
-    }
+    link.href = '/favicon.png';
   });
 }
 
@@ -213,7 +210,7 @@ function StorefrontApp() {
     const userRef = doc(db, 'users', currentUser.uid);
     void getDoc(userRef)
       .then((snap) => {
-        const cleanName = (currentUser.displayName || 'Ecohue ক্রেতা').slice(
+        const cleanName = (currentUser.displayName || 'KalyxBD ক্রেতা').slice(
           0,
           120
         );
@@ -271,8 +268,12 @@ function StorefrontApp() {
 
         if (snap.exists()) {
           const d = snap.data();
+          const rawName = String(d.storeName || '').trim();
           const loaded: StoreSettings = {
-            storeName: String(d.storeName || DEFAULT_STORE_SETTINGS.storeName),
+            storeName:
+              !rawName || rawName.toLowerCase() === 'ecohue'
+                ? DEFAULT_STORE_SETTINGS.storeName
+                : rawName,
             storeTagline: String(
               d.storeTagline || DEFAULT_STORE_SETTINGS.storeTagline
             ),
@@ -509,7 +510,7 @@ function StorefrontApp() {
             showToast(msg);
 
             if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-              const title = 'Ecohue — অর্ডার বাতিল হয়েছে!';
+              const title = 'KalyxBD — অর্ডার বাতিল হয়েছে!';
               const body = `${first.customerName} (${first.customerPhone}) · অর্ডার ${ref}`;
               if ('serviceWorker' in navigator) {
                 void navigator.serviceWorker.ready
@@ -974,7 +975,7 @@ function StorefrontApp() {
                   className="px-3 py-2 text-sm font-medium bg-white border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
                 >
                   <option value="all">সব সোর্স</option>
-                  <option value="ecohue">Ecohue নিজস্ব</option>
+                  <option value="ecohue">KalyxBD নিজস্ব</option>
                   <option value="amazon">Amazon</option>
                   <option value="daraz">Daraz</option>
                   <option value="alibaba">Alibaba</option>
@@ -1080,17 +1081,22 @@ function StorefrontApp() {
           <div className="flex flex-col md:flex-row items-center md:items-start justify-between gap-6">
             <div className="flex items-center gap-3.5 text-center sm:text-left">
               <img
-                src={effectiveSettings.logoUrl}
-                alt={`${settings.storeName} logo`}
-                referrerPolicy="no-referrer"
-                className="w-11 h-11 rounded-xl object-contain shrink-0"
+                src="/pwa-192x192.png"
+                alt={`${settings.storeName} app icon`}
+                className="w-11 h-11 rounded-xl object-cover shrink-0 shadow-sm"
               />
               <div>
                 <p
                   className="text-base font-bold text-white"
                   style={{ fontFamily: 'var(--font-display)' }}
                 >
-                  {settings.storeName}
+                  {settings.storeName === 'KalyxBD' ? (
+                    <>
+                      Kalyx<span className="text-emerald-400">BD</span>
+                    </>
+                  ) : (
+                    settings.storeName
+                  )}
                 </p>
                 <p className="text-xs text-slate-400 mt-0.5">
                   {settings.storeTagline}
@@ -1189,7 +1195,7 @@ function StorefrontApp() {
               )}
               <span>ক্যাশ অন ডেলিভারি ও অনলাইন পেমেন্ট</span>
             </div>
-            <span>© ২০২৬ ecohue.com</span>
+            <span>© ২০২৬ KalyxBD</span>
           </div>
         </div>
       </footer>

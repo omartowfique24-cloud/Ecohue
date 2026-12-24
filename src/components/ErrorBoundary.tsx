@@ -42,10 +42,9 @@ export class ErrorBoundary extends Component<Props, State> {
         <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
           <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-8 text-center shadow-sm">
             <img
-              src="/assets/aistudio/image_df55d068.png"
-              alt="Ecohue"
-              className="w-16 h-16 mx-auto mb-4 rounded-xl object-contain"
-              referrerPolicy="no-referrer"
+              src="/kalyxbd-logo.png"
+              alt="KalyxBD"
+              className="h-10 w-auto mx-auto mb-4 object-contain"
             />
             <h1 className="text-xl font-bold text-slate-900 mb-2">দুঃখিত, একটি ত্রুটি ঘটেছে</h1>
             <p className="text-sm text-slate-600 mb-6">{this.state.message}</p>

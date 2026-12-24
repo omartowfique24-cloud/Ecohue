@@ -456,7 +456,7 @@ export function ProductCard({
                     </div>
                     {showSource && !isAffiliate && (
                       <p className="text-[11px] text-slate-500">
-                        {platformLabel(product.sourcePlatform)} মূল্য · অর্ডার Ecohue-তে
+                        {platformLabel(product.sourcePlatform)} মূল্য · অর্ডার KalyxBD-তে
                       </p>
                     )}
                   </div>

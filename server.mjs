@@ -41,5 +41,5 @@ app.get('*', (_req, res) => {
 });
 
 app.listen(port, host, () => {
-  console.log(`Ecohue server running on http://${host}:${port}`);
+  console.log(`KalyxBD server running on http://${host}:${port}`);
 });

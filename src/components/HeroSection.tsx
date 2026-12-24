@@ -83,7 +83,7 @@ export function HeroSection({
             <div className="relative h-full min-h-[260px] sm:min-h-[340px] lg:min-h-[400px] rounded-2xl overflow-hidden bg-slate-100 border border-slate-200/80">
               <img
                 src={HERO_IMAGE_URL}
-                alt="Ecohue organic clothing and modern electronics studio collection"
+                alt="KalyxBD clothing and modern electronics studio collection"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover object-right"
               />

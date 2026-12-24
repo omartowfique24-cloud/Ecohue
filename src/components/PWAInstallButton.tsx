@@ -54,19 +54,19 @@ export function PWAInstallButton({ variant = 'default' }: PWAInstallButtonProps)
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Ecohue অ্যাপ ভার্সন"
+            aria-label="KalyxBD অ্যাপ ভার্সন"
             className="relative z-10 w-full max-w-md max-h-[90vh] overflow-y-auto bg-white rounded-2xl p-6 shadow-2xl border border-slate-200"
           >
             <div className="flex items-start justify-between gap-3 mb-4">
               <div className="flex items-center gap-3">
                 <img
                   src="/pwa-192x192.png"
-                  alt="Ecohue app icon"
-                  className="w-14 h-14 rounded-2xl border border-slate-200 bg-white p-0.5 shrink-0"
+                  alt="KalyxBD app icon"
+                  className="w-14 h-14 rounded-2xl object-cover shadow-sm shrink-0"
                 />
                 <div>
                   <h3 className="text-lg font-bold text-slate-900">
-                    Ecohue অ্যাপ ভার্সন
+                    KalyxBD অ্যাপ ভার্সন
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     ভার্সন ১.০ · মোবাইল ও ডেস্কটপ অ্যাপ (PWA)
@@ -86,7 +86,7 @@ export function PWAInstallButton({ variant = 'default' }: PWAInstallButtonProps)
             {isInstalled ? (
               <div className="mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2.5 text-sm font-semibold text-emerald-800">
                 <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600" />
-                <span>Ecohue অ্যাপটি ইতিমধ্যেই আপনার ডিভাইসে ইনস্টল করা আছে।</span>
+                <span>KalyxBD অ্যাপটি ইতিমধ্যেই আপনার ডিভাইসে ইনস্টল করা আছে।</span>
               </div>
             ) : isInstallable ? (
               <button
@@ -95,7 +95,7 @@ export function PWAInstallButton({ variant = 'default' }: PWAInstallButtonProps)
                 className="w-full mb-4 inline-flex items-center justify-center gap-2 py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-colors cursor-pointer"
               >
                 <Download className="w-4 h-4" />
-                <span>এখনই Ecohue অ্যাপ ইনস্টল করুন</span>
+                <span>এখনই KalyxBD অ্যাপ ইনস্টল করুন</span>
               </button>
             ) : null}
 
@@ -142,7 +142,7 @@ export function PWAInstallButton({ variant = 'default' }: PWAInstallButtonProps)
                   <span>কম্পিউটার (Chrome / Edge)</span>
                 </div>
                 <p className="text-xs leading-relaxed text-slate-600">
-                  অ্যাড্রেস বারের ডানদিকের <strong>Install Ecohue</strong> আইকনে ক্লিক করলেই ডেস্কটপ অ্যাপ হিসেবে ইনস্টল হয়ে যাবে।
+                  অ্যাড্রেস বারের ডানদিকের <strong>Install KalyxBD</strong> আইকনে ক্লিক করলেই ডেস্কটপ অ্যাপ হিসেবে ইনস্টল হয়ে যাবে।
                 </p>
               </div>
 

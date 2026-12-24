@@ -72,25 +72,35 @@ export function Header({
           }}
           className="flex items-center gap-2.5 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 rounded-lg"
         >
-          <img
-            src={logoUrl}
-            alt={`${storeName} logo`}
-            referrerPolicy="no-referrer"
-            className="w-10 h-10 rounded-xl object-contain shrink-0 shadow-xs"
-          />
-          <span
-            className="text-xl font-extrabold tracking-tight text-slate-900 whitespace-nowrap"
-            style={{ fontFamily: 'var(--font-display)' }}
-          >
-            {storeName.startsWith('Eco') ? (
-              <>
-                <span className="text-emerald-600">Eco</span>
-                {storeName.slice(3)}
-              </>
-            ) : (
-              storeName
-            )}
-          </span>
+          {logoUrl === '/kalyxbd-logo.png' ? (
+            <img
+              src={logoUrl}
+              alt={`${storeName} logo`}
+              referrerPolicy="no-referrer"
+              className="h-9 sm:h-10 w-auto object-contain shrink-0"
+            />
+          ) : (
+            <>
+              <img
+                src={logoUrl}
+                alt={`${storeName} logo`}
+                referrerPolicy="no-referrer"
+                className="w-10 h-10 rounded-xl object-contain shrink-0 shadow-xs"
+              />
+              <span
+                className="text-xl font-extrabold tracking-tight text-slate-900 whitespace-nowrap"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
+                {storeName === 'KalyxBD' ? (
+                  <>
+                    Kalyx<span className="text-emerald-600">BD</span>
+                  </>
+                ) : (
+                  storeName
+                )}
+              </span>
+            </>
+          )}
         </a>
 
         {/* Zone 2: Concise single-line navigation links */}

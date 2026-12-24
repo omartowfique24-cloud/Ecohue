@@ -45,7 +45,7 @@ const SVG_TEMPLATES: { id: string; title: string; svg: string }[] = [
     <path d="M110 182c26-18 28-44 26-56-16 6-34 20-34 40 0 6 3 12 8 16z" fill="#10b981"/>
   </g>
   <g id="headline" data-name="মূল শিরোনাম">
-    <text x="200" y="142" fill="#ffffff" font-family="Hind Siliguri, Plus Jakarta Sans, sans-serif" font-size="44" font-weight="700">Ecohue ২০২৬ কালেকশন</text>
+    <text x="200" y="142" fill="#ffffff" font-family="Hind Siliguri, Plus Jakarta Sans, sans-serif" font-size="44" font-weight="700">KalyxBD ২০২৬ কালেকশন</text>
     <text x="200" y="190" fill="#cbd5e1" font-family="Hind Siliguri, Plus Jakarta Sans, sans-serif" font-size="22" font-weight="500">পোশাক ও আধুনিক ইলেকট্রনিক্স — সারা দেশে ডেলিভারি</text>
   </g>
   <g id="offer" data-name="অফার ট্যাগ">
@@ -67,7 +67,7 @@ const SVG_TEMPLATES: { id: string; title: string; svg: string }[] = [
     <path d="M250 218c22-16 26-38 24-50-16 4-36 18-36 38 0 6 4 10 12 12z" fill="#ffffff"/>
   </g>
   <g id="copy" data-name="টেক্সট কপি">
-    <text x="250" y="302" text-anchor="middle" fill="#0f172a" font-family="Plus Jakarta Sans, Hind Siliguri, sans-serif" font-size="38" font-weight="800">Ecohue</text>
+    <text x="250" y="302" text-anchor="middle" fill="#0f172a" font-family="Plus Jakarta Sans, Hind Siliguri, sans-serif" font-size="38" font-weight="800">KalyxBD</text>
     <text x="250" y="346" text-anchor="middle" fill="#047857" font-family="Hind Siliguri, sans-serif" font-size="22" font-weight="600">১০০% অর্গানিক কটন</text>
     <text x="250" y="388" text-anchor="middle" fill="#475569" font-family="Hind Siliguri, sans-serif" font-size="16" font-weight="500">Eco-Friendly Apparel</text>
   </g>
@@ -86,7 +86,7 @@ const SVG_TEMPLATES: { id: string; title: string; svg: string }[] = [
     <path d="M256 158l-24 38h22l-8 34 28-42h-22l4-30z" fill="#ffffff"/>
   </g>
   <g id="labels" data-name="টাইটেল ও সাবটাইটেল">
-    <text x="250" y="318" text-anchor="middle" fill="#ffffff" font-family="Plus Jakarta Sans, Hind Siliguri, sans-serif" font-size="32" font-weight="700">Ecohue Tech</text>
+    <text x="250" y="318" text-anchor="middle" fill="#ffffff" font-family="Plus Jakarta Sans, Hind Siliguri, sans-serif" font-size="32" font-weight="700">KalyxBD Tech</text>
     <text x="250" y="360" text-anchor="middle" fill="#6ee7b7" font-family="Hind Siliguri, sans-serif" font-size="21" font-weight="600">প্রিমিয়াম ইলেকট্রনিক্স</text>
   </g>
 </svg>`,

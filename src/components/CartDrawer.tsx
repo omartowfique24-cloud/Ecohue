@@ -110,7 +110,7 @@ export function CartDrawer({
   const partnerNames = Array.from(
     new Set(cart.map((item) => platformLabel(item.sourcePlatform)))
   );
-  const fulfillmentPartner = (partnerNames.join(', ') || 'Ecohue').slice(
+  const fulfillmentPartner = (partnerNames.join(', ') || 'KalyxBD').slice(
     0,
     LIMITS.FULFILLMENT_PARTNER_MAX
   );
@@ -252,10 +252,9 @@ export function CartDrawer({
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-2.5">
             <img
-              src={settings.logoUrl}
+              src="/pwa-192x192.png"
               alt={settings.storeName}
-              referrerPolicy="no-referrer"
-              className="w-8 h-8 rounded-lg object-contain shrink-0"
+              className="w-8 h-8 rounded-lg object-cover shrink-0"
             />
             <h2 className="text-lg font-bold text-slate-900">আপনার শপিং ব্যাগ</h2>
           </div>
@@ -452,7 +451,7 @@ export function CartDrawer({
                       অর্ডার করতে সাইন আপ / লগ ইন করুন
                     </h3>
                     <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                      নিরাপদ অর্ডার ও ট্র্যাকিংয়ের জন্য Google অথবা Ecohue-তে নতুন ইমেইল অ্যাকাউন্ট খুলে লগ ইন করুন।
+                      নিরাপদ অর্ডার ও ট্র্যাকিংয়ের জন্য Google অথবা KalyxBD-তে নতুন ইমেইল অ্যাকাউন্ট খুলে লগ ইন করুন।
                     </p>
                   </div>
                   {authError && (
