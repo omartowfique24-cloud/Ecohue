@@ -21,7 +21,9 @@ import {
   CARD_NETWORKS,
   formatBDT,
   formatOrderRef,
+  isValidPhone,
   LIMITS,
+  looksLikeFullCardNumber,
   paymentMethodLabelBn,
   platformLabel,
   type CartItem,
@@ -153,22 +155,45 @@ export function CartDrawer({
       setFormError('অনুগ্রহ করে আপনার নাম লিখুন।');
       return;
     }
-    if (cleanPhone.length < LIMITS.CUSTOMER_PHONE_MIN) {
-      setFormError('সঠিক মোবাইল নম্বর লিখুন।');
+    if (!isValidPhone(cleanPhone, LIMITS.CUSTOMER_PHONE_MIN, LIMITS.CUSTOMER_PHONE_MAX)) {
+      setFormError('সঠিক মোবাইল নম্বর লিখুন (শুধু সংখ্যা, + বা -)।');
       return;
     }
     if (cleanAddress.length < LIMITS.ADDRESS_MIN) {
       setFormError('সম্পূর্ণ ডেলিভারি ঠিকানা লিখুন।');
       return;
     }
-    if (!isCOD && cleanTrxId.length < LIMITS.PAYMENT_TRX_MIN) {
+    if (
+      looksLikeFullCardNumber(rawSender) ||
+      looksLikeFullCardNumber(cleanTrxId)
+    ) {
       setFormError(
-        isCard
-          ? 'অনুগ্রহ করে ব্যাংক/কার্ড ট্রানজেকশন বা অ্যাপ্রুভাল আইডি (TrxID) লিখুন।'
-          : 'অনুগ্রহ করে সঠিক পেমেন্ট Transaction ID (TrxID) লিখুন।'
+        'নিরাপত্তার স্বার্থে পূর্ণ কার্ড নম্বর (১৩–১৯ ডিজিট) লিখবেন না। শুধু TrxID ও কার্ডের শেষ ৪ ডিজিট দিন।'
       );
       return;
     }
+    if (!isCOD) {
+      if (cleanTrxId.length < LIMITS.PAYMENT_TRX_MIN) {
+        setFormError(
+          isCard
+            ? 'অনুগ্রহ করে ব্যাংক/কার্ড ট্রানজেকশন বা অ্যাপ্রুভাল আইডি (TrxID) লিখুন।'
+            : 'অনুগ্রহ করে সঠিক পেমেন্ট Transaction ID (TrxID) লিখুন।'
+        );
+        return;
+      }
+      if (!/^[a-zA-Z0-9\-_\s/:.]+$/.test(cleanTrxId)) {
+        setFormError('TrxID-তে শুধুমাত্র ইংরেজি অক্ষর, সংখ্যা, স্পেস বা - _ / : ব্যবহার করুন।');
+        return;
+      }
+    }
+
+    const safeItemCount = Math.max(1, Math.min(500, Math.round(itemCount)));
+    const safeSubtotal = Math.max(0, Math.round(subtotal));
+    const safeDeliveryCharge = Math.max(
+      0,
+      Math.min(LIMITS.DELIVERY_CHARGE_MAX, Math.round(deliveryCharge))
+    );
+    const safeTotal = safeSubtotal + safeDeliveryCharge;
 
     const itemLines = cart
       .map(
@@ -186,15 +211,15 @@ export function CartDrawer({
         customerName: cleanName,
         customerPhone: cleanPhone,
         deliveryArea,
-        deliveryCharge,
+        deliveryCharge: safeDeliveryCharge,
         deliveryAddress: cleanAddress,
         paymentMethod,
         paymentTrxId: cleanTrxId,
         paymentSender: cleanSender,
         itemsSummary: itemLines,
-        itemCount,
-        subtotal,
-        total,
+        itemCount: safeItemCount,
+        subtotal: safeSubtotal,
+        total: safeTotal,
         status: 'pending',
         fulfillmentPartner,
         userId: user.uid,

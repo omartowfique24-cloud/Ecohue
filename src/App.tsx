@@ -9,7 +9,6 @@ import {
   collection,
   deleteDoc,
   doc,
-  documentId,
   getDoc,
   getDocs,
   limit,
@@ -20,7 +19,6 @@ import {
   setDoc,
   startAfter,
   updateDoc,
-  where,
   type DocumentData,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
@@ -67,6 +65,7 @@ import {
 } from './lib/firebase';
 import {
   formatOrderRef,
+  isValidEmail,
   isWomensClothing,
   type CartItem,
   type CategoryFilter,
@@ -380,27 +379,22 @@ function StorefrontApp() {
     const needIds = Array.from(idSet);
     if (needIds.length === 0) return {};
 
-    const chunks: string[][] = [];
-    for (let i = 0; i < needIds.length; i += 30) {
-      chunks.push(needIds.slice(i, i + 30));
-    }
+    const imgMap: Record<string, string> = {};
+    const validIds = needIds.filter((id) => /^[a-zA-Z0-9_-]{1,128}$/.test(id));
+    if (validIds.length === 0) return imgMap;
 
     const snaps = await Promise.all(
-      chunks.map((chunk) =>
-        getDocs(
-          query(collection(db, 'productImages'), where(documentId(), 'in', chunk))
-        )
-      )
+      validIds.map((id) => getDoc(doc(db, 'productImages', id)).catch(() => null))
     );
-
-    const imgMap: Record<string, string> = {};
-    snaps.forEach((imgSnap) => {
-      imgSnap.docs.forEach((docSnap) => {
-        const val = docSnap.data().imageData;
-        if (typeof val === 'string' && val.startsWith('data:image/')) {
-          imgMap[docSnap.id] = val;
-        }
-      });
+    snaps.forEach((docSnap) => {
+      if (!docSnap || !docSnap.exists()) return;
+      const val = docSnap.data().imageData;
+      if (
+        typeof val === 'string' &&
+        /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(val)
+      ) {
+        imgMap[docSnap.id] = val;
+      }
     });
     return imgMap;
   }, []);
@@ -680,7 +674,7 @@ function StorefrontApp() {
     } catch (err) {
       const formatted = formatAuthErrorBn(err);
       if (!formatted.ignore) {
-        console.error('Firebase Auth Sign-In Error:', formatted.code, err);
+        console.error('Auth sign-in failed:', formatted.code);
         setAuthError(formatted.message);
         showToast(formatted.message);
       }
@@ -1274,9 +1268,9 @@ function StorefrontApp() {
                           <span>WhatsApp</span>
                         </a>
                       )}
-                      {cleanEmail && (
+                      {cleanEmail && isValidEmail(cleanEmail) && (
                         <a
-                          href={`mailto:${cleanEmail}`}
+                          href={`mailto:${encodeURIComponent(cleanEmail)}`}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-white transition-colors"
                         >
                           <Mail className="w-3.5 h-3.5 text-emerald-400" />

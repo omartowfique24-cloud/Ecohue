@@ -280,22 +280,50 @@ export function parseSharedProductText(raw: string): {
   return { url, titleHint, priceHint };
 }
 
+export function isValidEmail(val: string): boolean {
+  const trimmed = val.trim();
+  if (trimmed.length < 3 || trimmed.length > LIMITS.SUPPORT_EMAIL_MAX) return false;
+  return /^[^\s@<>"'\r\n]+@[^\s@<>"'\r\n]+\.[^\s@<>"'\r\n]+$/.test(trimmed);
+}
+
+export function isValidPhone(val: string, minLen = 6, maxLen = 25): boolean {
+  const trimmed = val.trim();
+  if (trimmed.length < minLen || trimmed.length > maxLen) return false;
+  return /^[+0-9\-\s]+$/.test(trimmed);
+}
+
+/** Rejects accidental full payment card numbers (13–19 digits) to keep checkout PCI-safe. */
+export function looksLikeFullCardNumber(val: string): boolean {
+  const digitsOnly = val.replace(/[\s\-]/g, '');
+  return /^\d{13,19}$/.test(digitsOnly);
+}
+
 export function isValidUrlOrPath(val: string): boolean {
   const trimmed = val.trim();
   if (trimmed.length > LIMITS.IMAGE_URL_MAX) return false;
   if (trimmed.length === 0) return true;
-  return (
-    trimmed.startsWith('/') ||
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('http://')
-  );
+  if (/[\s<>"'\\]/.test(trimmed)) return false;
+  if (trimmed.startsWith('/')) {
+    // Reject protocol-relative paths like //evil.com
+    return trimmed === '/' || !trimmed.startsWith('//');
+  }
+  return isValidExternalUrl(trimmed, LIMITS.IMAGE_URL_MAX);
 }
 
-export function isValidExternalUrl(val: string): boolean {
+export function isValidExternalUrl(val: string, maxLen: number = LIMITS.URL_MAX): boolean {
   const trimmed = val.trim();
-  if (trimmed.length > LIMITS.URL_MAX) return false;
+  if (trimmed.length > maxLen) return false;
   if (trimmed.length === 0) return true;
-  return trimmed.startsWith('https://') || trimmed.startsWith('http://');
+  if (/[\s<>"'\\]/.test(trimmed)) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    if (!parsed.hostname) return false;
+    if (parsed.username || parsed.password) return false;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function categoryLabelBn(cat: ProductCategory): string {

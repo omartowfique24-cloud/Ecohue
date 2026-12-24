@@ -9,7 +9,7 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const port = Number(process.env.PORT) || 3000;
 const host = '0.0.0.0';
-const distDir = path.join(__dirname, 'dist');
+const distDir = path.resolve(__dirname, 'dist');
 const indexHtml = path.join(distDir, 'index.html');
 
 if (!fs.existsSync(indexHtml)) {
@@ -18,13 +18,52 @@ if (!fs.existsSync(indexHtml)) {
 }
 
 app.disable('x-powered-by');
+app.set('trust proxy', 1);
+
+const CSP_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' https://apis.google.com https://www.gstatic.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob: https: http:",
+  "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com wss://*.firebaseio.com",
+  "frame-src 'self' https://*.firebaseapp.com https://*.google.com https://accounts.google.com",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
+
+app.use((req, res, next) => {
+  res.setHeader('Content-Security-Policy', CSP_POLICY);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader(
+    'Permissions-Policy',
+    'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()'
+  );
+  res.setHeader('X-DNS-Prefetch-Control', 'off');
+  // Required so Firebase Google Sign-In popup can communicate back safely
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
+  if (req.secure || forwardedProto === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
 
 app.use(
   express.static(distDir, {
     index: false,
+    dotfiles: 'deny',
     maxAge: '1h',
     setHeaders(res, filePath) {
-      if (filePath.endsWith('.html') || filePath.endsWith('sw.js') || filePath.endsWith('manifest.webmanifest')) {
+      if (
+        filePath.endsWith('.html') ||
+        filePath.endsWith('sw.js') ||
+        filePath.endsWith('manifest.webmanifest')
+      ) {
         res.setHeader('Cache-Control', 'no-cache');
       }
     },

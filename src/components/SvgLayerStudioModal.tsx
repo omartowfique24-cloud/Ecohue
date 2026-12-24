@@ -30,6 +30,31 @@ interface ParsedTextNode {
 }
 
 const BRAND_SWATCHES = ['#059669', '#047857', '#0f172a', '#334155', '#ecfdf5', '#ffffff'];
+const MAX_SVG_UPLOAD_BYTES = 250 * 1024;
+const SVG_SANITIZE_CONFIG = {
+  USE_PROFILES: { svg: true },
+  FORBID_TAGS: [
+    'script',
+    'foreignObject',
+    'iframe',
+    'object',
+    'embed',
+    'image',
+    'use',
+    'animate',
+    'set',
+    'a',
+  ],
+  FORBID_ATTR: [
+    'href',
+    'xlink:href',
+    'style',
+    'onload',
+    'onerror',
+    'onclick',
+    'onmouseover',
+  ],
+};
 
 const SVG_TEMPLATES: { id: string; title: string; svg: string }[] = [
   {
@@ -130,7 +155,7 @@ export function SvgLayerStudioModal({
   }, [open]);
 
   const sanitizedPreview = useMemo(() => {
-    return DOMPurify.sanitize(rawSvg, { USE_PROFILES: { svg: true } });
+    return DOMPurify.sanitize(rawSvg, SVG_SANITIZE_CONFIG);
   }, [rawSvg]);
 
   const { layers, texts } = useMemo<{
@@ -233,10 +258,14 @@ export function SvgLayerStudioModal({
       setUploadError('অনুগ্রহ করে একটি বৈধ .svg ফাইল নির্বাচন করুন।');
       return;
     }
+    if (file.size > MAX_SVG_UPLOAD_BYTES) {
+      setUploadError('SVG ফাইলটি সর্বোচ্চ ২৫০ KB হতে হবে।');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       const text = typeof reader.result === 'string' ? reader.result : '';
-      const clean = DOMPurify.sanitize(text, { USE_PROFILES: { svg: true } });
+      const clean = DOMPurify.sanitize(text, SVG_SANITIZE_CONFIG);
       if (!parseSvgDoc(clean)) {
         setUploadError('এই SVG ফাইলটি পড়া যায়নি।');
         return;
@@ -248,12 +277,17 @@ export function SvgLayerStudioModal({
   };
 
   const handleExportSvg = () => {
-    const clean = DOMPurify.sanitize(rawSvg, { USE_PROFILES: { svg: true } });
+    const clean = DOMPurify.sanitize(rawSvg, SVG_SANITIZE_CONFIG);
     const blob = new Blob([clean], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${storeName.toLowerCase().replace(/\s+/g, '-')}-graphic.svg`;
+    const safeName =
+      storeName
+        .toLowerCase()
+        .replace(/[^a-z0-9-_]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'kalyxbd';
+    link.download = `${safeName}-graphic.svg`;
     document.body.appendChild(link);
     link.click();
     link.remove();

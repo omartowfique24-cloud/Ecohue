@@ -4,8 +4,14 @@ export async function compressImageFile(
   file: File,
   options?: { maxWidth?: number; maxHeight?: number; keepPngAlpha?: boolean }
 ): Promise<string> {
-  if (!file.type.startsWith('image/')) {
-    throw new Error('শুধুমাত্র ছবির ফাইল (JPG, PNG, WebP) নির্বাচন করুন।');
+  const allowedMimeTypes = new Set([
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/gif',
+  ]);
+  if (!allowedMimeTypes.has(file.type.toLowerCase())) {
+    throw new Error('শুধুমাত্র JPG, PNG, WebP বা GIF ছবির ফাইল নির্বাচন করুন।');
   }
   if (file.size > 15 * 1024 * 1024) {
     throw new Error('ছবির সাইজ ১৫ MB-এর কম হতে হবে।');

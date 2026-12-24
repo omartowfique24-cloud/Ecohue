@@ -47,6 +47,9 @@ export function AuthModal({
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [dodgeOffset, setDodgeOffset] = useState(0);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockoutUntil, setLockoutUntil] = useState(0);
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const pwInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -56,6 +59,18 @@ export function AuthModal({
     setInfo('');
     setDodgeOffset(0);
   }, [open, initialMode]);
+
+  useEffect(() => {
+    if (lockoutUntil <= Date.now()) return;
+    const id = window.setInterval(() => {
+      const t = Date.now();
+      setNowTick(t);
+      if (t >= lockoutUntil) {
+        setLockoutUntil(0);
+      }
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [lockoutUntil]);
 
   useEffect(() => {
     if (!open) return;
@@ -68,14 +83,32 @@ export function AuthModal({
 
   const cleanEmail = email.trim();
   const cleanName = fullName.trim().slice(0, 120);
-  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail);
+  const emailValid = /^[^\s@<>"'\r\n]+@[^\s@<>"'\r\n]+\.[^\s@<>"'\r\n]+$/.test(
+    cleanEmail
+  );
+  const hasLetter = /[A-Za-z]/.test(password);
+  const hasNumber = /[0-9]/.test(password);
+  const hasSpecial = /[^A-Za-z0-9]/.test(password);
+  const signupPasswordStrong = password.length >= 8 && hasLetter && hasNumber;
+  const pwStrengthScore =
+    (password.length >= 8 ? 1 : 0) +
+    (hasLetter ? 1 : 0) +
+    (hasNumber ? 1 : 0) +
+    (hasSpecial || password.length >= 12 ? 1 : 0);
+
   const isFormReady =
     mode === 'login'
       ? emailValid && password.length >= 6
       : emailValid &&
         cleanName.length >= 2 &&
-        password.length >= 6 &&
+        signupPasswordStrong &&
         confirmPassword === password;
+
+  const lockoutRemainingSec = Math.max(
+    0,
+    Math.ceil((lockoutUntil - nowTick) / 1000)
+  );
+  const isLockedOut = lockoutRemainingSec > 0;
 
   // Snap button back to center immediately once form is valid
   useEffect(() => {
@@ -87,7 +120,7 @@ export function AuthModal({
   if (!open) return null;
 
   const displayedError = error || externalError;
-  const busy = submitting || signingInGoogle || resetSending;
+  const busy = submitting || signingInGoogle || resetSending || isLockedOut;
 
   const switchMode = (next: AuthModalMode) => {
     setMode(next);
@@ -107,6 +140,11 @@ export function AuthModal({
     setError('');
     setInfo('');
 
+    if (isLockedOut) {
+      setError(`অনেকবার ভুল চেষ্টা হয়েছে। ${lockoutRemainingSec} সেকেন্ড অপেক্ষা করুন।`);
+      return;
+    }
+
     if (!emailValid) {
       setError('সঠিক ইমেইল ঠিকানা লিখুন।');
       handleButtonDodge();
@@ -119,8 +157,8 @@ export function AuthModal({
         handleButtonDodge();
         return;
       }
-      if (password.length < 6) {
-        setError('পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।');
+      if (!signupPasswordStrong) {
+        setError('শক্তিশালী পাসওয়ার্ড দিন: কমপক্ষে ৮ অক্ষর, অন্তত ১টি ইংরেজি অক্ষর ও ১টি সংখ্যা।');
         handleButtonDodge();
         return;
       }
@@ -149,6 +187,7 @@ export function AuthModal({
         });
         setPassword('');
         setConfirmPassword('');
+        setFailedAttempts(0);
         onEmailAuthSuccess(
           'অ্যাকাউন্ট তৈরি হয়েছে! ইমেইলের ইনবক্স/Spam থেকে ভেরিফিকেশন লিংকে ক্লিক করুন।'
         );
@@ -156,6 +195,7 @@ export function AuthModal({
       } else {
         const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
         setPassword('');
+        setFailedAttempts(0);
         onEmailAuthSuccess(
           cred.user.email
             ? `${cred.user.email} দিয়ে লগ ইন হয়েছে!`
@@ -165,7 +205,17 @@ export function AuthModal({
       }
     } catch (err) {
       const formatted = formatAuthErrorBn(err);
-      setError(formatted.message);
+      const nextFails = failedAttempts + 1;
+      setFailedAttempts(nextFails);
+      if (nextFails >= 3) {
+        const until = Date.now() + 30000;
+        setLockoutUntil(until);
+        setNowTick(Date.now());
+        setFailedAttempts(0);
+        setError('নিরাপত্তার জন্য ৩ বার ভুল চেষ্টার পর ৩০ সেকেন্ডের জন্য লগ ইন বিরত রাখা হয়েছে।');
+      } else {
+        setError(formatted.message);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -382,7 +432,7 @@ export function AuthModal({
                   ref={pwInputRef}
                   type={showPassword ? 'text' : 'password'}
                   required
-                  minLength={mode === 'signup' ? 6 : 1}
+                  minLength={mode === 'signup' ? 8 : 1}
                   autoComplete={
                     mode === 'signup' ? 'new-password' : 'current-password'
                   }
@@ -390,7 +440,11 @@ export function AuthModal({
                   onChange={(e) => setPassword(e.target.value)}
                   onFocus={() => setPwFocused(true)}
                   onBlur={() => setPwFocused(false)}
-                  aria-label="পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)"
+                  aria-label={
+                    mode === 'signup'
+                      ? 'পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর, অক্ষর ও সংখ্যা)'
+                      : 'পাসওয়ার্ড'
+                  }
                   className="absolute inset-0 w-full h-full opacity-0 cursor-text z-10"
                 />
                 <div
@@ -437,7 +491,15 @@ export function AuthModal({
                 </div>
                 <div className="mt-1.5 flex items-center justify-between text-[10px] text-slate-400 px-0.5">
                   <span>
-                    পাসওয়ার্ড লিখুন (কমপক্ষে ৬ অক্ষর){password.length > 0 ? ` · ${password.length} অক্ষর` : ''}
+                    {mode === 'signup'
+                      ? password.length === 0
+                        ? 'কমপক্ষে ৮ অক্ষর (ইংরেজি অক্ষর + সংখ্যা)'
+                        : pwStrengthScore >= 4
+                        ? `শক্তিশালী পাসওয়ার্ড · ${password.length} অক্ষর`
+                        : pwStrengthScore === 3
+                        ? `ভালো পাসওয়ার্ড · ${password.length} অক্ষর`
+                        : `দুর্বল (অক্ষর + সংখ্যা দিন) · ${password.length} অক্ষর`
+                      : `পাসওয়ার্ড লিখুন${password.length > 0 ? ` · ${password.length} অক্ষর` : ''}`}
                   </span>
                   <button
                     type="button"
@@ -458,13 +520,31 @@ export function AuthModal({
                     )}
                   </button>
                 </div>
+                {mode === 'signup' && password.length > 0 && (
+                  <div className="mt-1.5 grid grid-cols-4 gap-1 px-0.5" aria-hidden="true">
+                    {[1, 2, 3, 4].map((lvl) => (
+                      <div
+                        key={lvl}
+                        className={`h-1 rounded-full transition-colors ${
+                          pwStrengthScore >= lvl
+                            ? pwStrengthScore >= 4
+                              ? 'bg-emerald-500'
+                              : pwStrengthScore === 3
+                              ? 'bg-blue-500'
+                              : 'bg-amber-500'
+                            : 'bg-slate-300/70'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
 
               {mode === 'signup' && (
                 <input
                   type={showPassword ? 'text' : 'password'}
                   required
-                  minLength={6}
+                  minLength={8}
                   autoComplete="new-password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
@@ -489,7 +569,9 @@ export function AuthModal({
                       : 'neu-btn-raised text-blue-600'
                   }`}
                 >
-                  {submitting
+                  {isLockedOut
+                    ? `WAIT ${lockoutRemainingSec}S`
+                    : submitting
                     ? mode === 'signup'
                       ? 'CREATING...'
                       : 'SIGNING IN...'

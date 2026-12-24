@@ -29,18 +29,46 @@ service cloud.firestore {
 
     function isAdmin() {
       return isVerifiedUser() && (
-        request.auth.token.email == 'omartowfique24@gmail.com' ||
+        (request.auth.token.email is string && request.auth.token.email == 'omartowfique24@gmail.com') ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
 
+    function isValidEmail(val) {
+      return val is string &&
+        val.size() >= 3 &&
+        val.size() <= 200 &&
+        val.matches('^[^\\s@<>"\']+@[^\\s@<>"\']+\\.[^\\s@<>"\']+$');
+    }
+
+    function isValidPhoneString(val, minLen, maxLen) {
+      return val is string &&
+        val.size() >= minLen &&
+        val.size() <= maxLen &&
+        (val.size() == 0 || val.matches('^[+0-9\\-\\s]+$'));
+    }
+
+    // Rejects protocol-relative URLs (//evil.com), backslashes, whitespace, quotes, and angle brackets
     function isValidUrlOrPath(val) {
       return val is string && val.size() <= 1500 && (
         val.size() == 0 ||
-        val.matches('^/.*') ||
-        val.matches('^https://.*') ||
-        val.matches('^http://.*')
+        val == '/' ||
+        val.matches('^/[^/\\\\\\s<>"\'][^\\s<>"\']*$') ||
+        val.matches('^https://[^\\s<>"\'\\\\]+$') ||
+        val.matches('^http://[^\\s<>"\'\\\\]+$')
       );
+    }
+
+    function isValidExternalUrl(val) {
+      return val is string && val.size() <= 500 && (
+        val.size() == 0 ||
+        val.matches('^https://[^\\s<>"\'\\\\]+$') ||
+        val.matches('^http://[^\\s<>"\'\\\\]+$')
+      );
+    }
+
+    function isValidVariantAt(list, idx) {
+      return list.size() <= idx || (list[idx] is string && list[idx].size() >= 1 && list[idx].size() <= 40);
     }
 
     function isValidProductImage(data) {
@@ -50,20 +78,12 @@ service cloud.firestore {
         data.imageData.size() >= 20 &&
         data.imageData.size() <= 160000 &&
         (
-          data.imageData.matches('^data:image/jpeg;base64,.*') ||
-          data.imageData.matches('^data:image/webp;base64,.*') ||
-          data.imageData.matches('^data:image/png;base64,.*')
+          data.imageData.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$') ||
+          data.imageData.matches('^data:image/webp;base64,[A-Za-z0-9+/=]+$') ||
+          data.imageData.matches('^data:image/png;base64,[A-Za-z0-9+/=]+$')
         ) &&
         data.ownerId is string && isValidId(data.ownerId) &&
         data.updatedAt is timestamp;
-    }
-
-    function isValidExternalUrl(val) {
-      return val is string && val.size() <= 500 && (
-        val.size() == 0 ||
-        val.matches('^https://.*') ||
-        val.matches('^http://.*')
-      );
     }
 
     // --- Entity Validators (Validation Blueprints) ---
@@ -86,7 +106,16 @@ service cloud.firestore {
         (!('stockQty' in data) || (data.stockQty is number && data.stockQty >= 0 && data.stockQty <= 1000000)) &&
         data.description is string && data.description.size() <= 5000 &&
         data.variants is list && data.variants.size() >= 1 && data.variants.size() <= 10 &&
-        data.variants[0] is string && data.variants[0].size() >= 1 && data.variants[0].size() <= 40 &&
+        isValidVariantAt(data.variants, 0) &&
+        isValidVariantAt(data.variants, 1) &&
+        isValidVariantAt(data.variants, 2) &&
+        isValidVariantAt(data.variants, 3) &&
+        isValidVariantAt(data.variants, 4) &&
+        isValidVariantAt(data.variants, 5) &&
+        isValidVariantAt(data.variants, 6) &&
+        isValidVariantAt(data.variants, 7) &&
+        isValidVariantAt(data.variants, 8) &&
+        isValidVariantAt(data.variants, 9) &&
         isValidUrlOrPath(data.imageUrl) &&
         (!('galleryUrls' in data) || (
           data.galleryUrls is list &&
@@ -143,14 +172,14 @@ service cloud.firestore {
         data.whatsappNumber.matches('^[0-9]+$') &&
         data.deliveryInsideDhaka is number && data.deliveryInsideDhaka >= 0 && data.deliveryInsideDhaka <= 5000 &&
         data.deliveryOutsideDhaka is number && data.deliveryOutsideDhaka >= 0 && data.deliveryOutsideDhaka <= 5000 &&
-        (!('paymentNumber' in data) || (data.paymentNumber is string && data.paymentNumber.size() <= 30)) &&
+        (!('paymentNumber' in data) || isValidPhoneString(data.paymentNumber, 0, 30)) &&
         (!('bankName' in data) || (data.bankName is string && data.bankName.size() <= 80)) &&
         (!('bankAccountName' in data) || (data.bankAccountName is string && data.bankAccountName.size() <= 100)) &&
         (!('bankAccountNumber' in data) || (data.bankAccountNumber is string && data.bankAccountNumber.size() <= 40)) &&
         (!('bankBranch' in data) || (data.bankBranch is string && data.bankBranch.size() <= 100)) &&
-        (!('supportPhone' in data) || (data.supportPhone is string && data.supportPhone.size() <= 30)) &&
-        (!('supportEmail' in data) || (data.supportEmail is string && data.supportEmail.size() <= 200)) &&
-        (!('forwardEmail' in data) || (data.forwardEmail is string && data.forwardEmail.size() <= 200)) &&
+        (!('supportPhone' in data) || isValidPhoneString(data.supportPhone, 0, 30)) &&
+        (!('supportEmail' in data) || (data.supportEmail is string && (data.supportEmail.size() == 0 || isValidEmail(data.supportEmail)))) &&
+        (!('forwardEmail' in data) || (data.forwardEmail is string && (data.forwardEmail.size() == 0 || isValidEmail(data.forwardEmail)))) &&
         (!('supplierWhatsapp' in data) || (data.supplierWhatsapp is string && data.supplierWhatsapp.size() <= 20 && (data.supplierWhatsapp.size() == 0 || data.supplierWhatsapp.matches('^[0-9]+$')))) &&
         (!('amazonAffiliateTag' in data) || (data.amazonAffiliateTag is string && data.amazonAffiliateTag.size() <= 60)) &&
         data.updatedBy is string && isValidId(data.updatedBy) &&
@@ -161,7 +190,7 @@ service cloud.firestore {
       return data.keys().hasAll(['displayName', 'email', 'createdAt', 'lastLoginAt']) &&
         data.keys().hasOnly(['displayName', 'email', 'photoURL', 'createdAt', 'lastLoginAt']) &&
         data.displayName is string && data.displayName.size() <= 120 &&
-        data.email is string && data.email.size() <= 200 &&
+        isValidEmail(data.email) &&
         (!('photoURL' in data) || isValidExternalUrl(data.photoURL)) &&
         data.createdAt is timestamp &&
         data.lastLoginAt is timestamp;
@@ -183,17 +212,23 @@ service cloud.firestore {
           'userId', 'createdAt', 'updatedAt'
         ]) &&
         data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
-        data.customerPhone is string && data.customerPhone.size() >= 6 && data.customerPhone.size() <= 25 &&
+        isValidPhoneString(data.customerPhone, 6, 25) &&
         data.deliveryArea in ['inside_dhaka', 'outside_dhaka'] &&
         data.deliveryCharge is number && data.deliveryCharge >= 0 && data.deliveryCharge <= 5000 &&
         data.deliveryAddress is string && data.deliveryAddress.size() >= 4 && data.deliveryAddress.size() <= 400 &&
         data.paymentMethod in ['COD', 'bKash', 'Nagad', 'Rocket', 'Card'] &&
-        (!('paymentTrxId' in data) || (data.paymentTrxId is string && data.paymentTrxId.size() <= 60)) &&
+        (!('paymentTrxId' in data) || (
+          data.paymentTrxId is string &&
+          data.paymentTrxId.size() <= 60 &&
+          (data.paymentTrxId.size() == 0 || data.paymentTrxId.matches('^[a-zA-Z0-9\\-_\\s/:.]+$'))
+        )) &&
         (!('paymentSender' in data) || (data.paymentSender is string && data.paymentSender.size() <= 30)) &&
         data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 2000 &&
-        data.itemCount is number && data.itemCount >= 1 && data.itemCount <= 500 &&
+        data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 500 &&
         data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 50000000 &&
-        data.total is number && data.total >= data.subtotal && data.total <= 50005000 &&
+        data.total is number &&
+        data.total == data.subtotal + data.deliveryCharge &&
+        data.total <= 50005000 &&
         data.status in ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled'] &&
         (!('fulfillmentPartner' in data) || (data.fulfillmentPartner is string && data.fulfillmentPartner.size() <= 120)) &&
         (!('supplierOrderId' in data) || (data.supplierOrderId is string && data.supplierOrderId.size() <= 80)) &&
@@ -202,7 +237,7 @@ service cloud.firestore {
         (!('trackingUrl' in data) || isValidExternalUrl(data.trackingUrl)) &&
         (!('currentLocation' in data) || (data.currentLocation is string && data.currentLocation.size() <= 160)) &&
         (!('supplierDispatched' in data) || data.supplierDispatched is bool) &&
-        (!('deliveryOtp' in data) || (data.deliveryOtp is string && data.deliveryOtp.size() <= 10)) &&
+        (!('deliveryOtp' in data) || (data.deliveryOtp is string && (data.deliveryOtp.size() == 0 || data.deliveryOtp.matches('^[0-9]{6}$')))) &&
         (!('otpVerified' in data) || data.otpVerified is bool) &&
         data.userId is string && isValidId(data.userId) &&
         data.createdAt is timestamp &&
@@ -221,9 +256,9 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
 
-    // --- Public Catalog: Products (ADMIN-ONLY WRITES) ---
+    // --- Public Catalog: Products (Bounded List, ADMIN-ONLY WRITES) ---
     match /products/{productId} {
-      allow list: if true;
+      allow list: if request.query.limit != null && request.query.limit <= 60;
       allow get: if isValidId(productId);
 
       allow create: if isAdmin() &&
@@ -249,9 +284,9 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(productId);
     }
 
-    // --- Uploaded Product Photos & Store Logo (Public Read, ADMIN-ONLY Writes) ---
+    // --- Uploaded Product Photos & Store Logo (Get-by-ID Only; No Bulk Scraping; ADMIN-ONLY Writes) ---
     match /productImages/{imageId} {
-      allow list: if true;
+      allow list: if false;
       allow get: if isValidId(imageId);
 
       allow create: if isAdmin() &&
@@ -320,10 +355,10 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // --- Registered Accounts (Strictly Self-Write, ADMIN-ONLY LIST/COUNT) ---
+    // --- Registered Accounts (Strictly Self-Write, ADMIN-ONLY BOUNDED LIST) ---
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (isAdmin() || request.auth.uid == userId);
-      allow list: if isAdmin();
+      allow list: if isAdmin() && request.query.limit != null && request.query.limit <= 100;
 
       allow create: if isVerifiedUser() &&
         isValidId(userId) &&
@@ -345,13 +380,15 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(userId);
     }
 
-    // --- Private Orders (Contains PII; Signed-in Verified Buyers Only) ---
+    // --- Private Orders (Contains PII; Verified Buyers Only, Exact Total Integrity, Bounded List) ---
     match /orders/{orderId} {
       allow get: if isSignedIn() &&
         isValidId(orderId) &&
         (isAdmin() || existing().userId == request.auth.uid);
 
       allow list: if isSignedIn() &&
+        request.query.limit != null &&
+        request.query.limit <= 100 &&
         (isAdmin() || resource.data.userId == request.auth.uid);
 
       allow create: if isVerifiedUser() &&
@@ -360,8 +397,8 @@ service cloud.firestore {
         incoming().userId == request.auth.uid &&
         incoming().status == 'pending' &&
         (
-          incoming().paymentMethod == 'COD' ||
-          (incoming().paymentTrxId is string && incoming().paymentTrxId.size() >= 4)
+          (incoming().paymentMethod == 'COD' && (!('paymentTrxId' in incoming()) || incoming().paymentTrxId.size() == 0)) ||
+          (incoming().paymentMethod != 'COD' && incoming().paymentTrxId is string && incoming().paymentTrxId.size() >= 4)
         ) &&
         !('supplierOrderId' in incoming()) &&
         !('courierName' in incoming()) &&
