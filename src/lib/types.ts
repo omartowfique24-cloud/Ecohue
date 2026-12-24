@@ -1,5 +1,5 @@
 export type ProductCategory = 'clothing' | 'electronics';
-export type CategoryFilter = 'all' | ProductCategory;
+export type CategoryFilter = 'all' | 'men' | 'women' | 'electronics';
 export type SaleMode = 'dropship' | 'affiliate';
 export type SourcePlatform = 'ecohue' | 'amazon' | 'daraz' | 'alibaba' | 'other';
 export type SourceFilter = 'all' | SourcePlatform;
@@ -12,6 +12,8 @@ export type IconKey =
   | 'jacket'
   | 'panjabi'
   | 'formal'
+  | 'kurti'
+  | 'saree'
   | 'earbuds'
   | 'watch'
   | 'powerbank'
@@ -421,4 +423,132 @@ export function getDiscountPercent(price: number, originalPrice?: number): numbe
 
 export function formatBDT(amount: number): string {
   return `৳${Math.round(amount).toLocaleString('en-US')}`;
+}
+
+const LEGACY_TO_HANGING_STUDIO: Record<string, string> = {
+  // Legacy flatlay studio → transparent hanging cutout PNG
+  '/src/assets/images/product_cotton_tshirt_1797784962726.jpg':
+    '/assets/cutouts/hanging_tshirt_front.png',
+  '/src/assets/images/product_denim_jacket_1797784964720.jpg':
+    '/assets/cutouts/hanging_jacket_front.png',
+  '/src/assets/images/product_cotton_panjabi_1797784962612.jpg':
+    '/assets/cutouts/hanging_panjabi_front.png',
+  '/src/assets/images/hoodie_studio_1798089497505.jpg':
+    '/assets/cutouts/hanging_hoodie_front.png',
+  '/src/assets/images/formal_shirt_studio_1798089496464.jpg':
+    '/assets/cutouts/hanging_formal_front.png',
+  '/src/assets/images/polo_shirt_studio_1798089495774.jpg':
+    '/assets/cutouts/hanging_polo_front.png',
+  // Raw hanging JPG fronts → transparent cutout PNGs
+  '/src/assets/images/hanging_polo_front_1798099961790.jpg':
+    '/assets/cutouts/hanging_polo_front.png',
+  '/src/assets/images/hanging_tshirt_studio_1798097982976.jpg':
+    '/assets/cutouts/hanging_tshirt_front.png',
+  '/src/assets/images/hanging_jacket_studio_1798097983416.jpg':
+    '/assets/cutouts/hanging_jacket_front.png',
+  '/src/assets/images/hanging_panjabi_studio_1798097982901.jpg':
+    '/assets/cutouts/hanging_panjabi_front.png',
+  '/src/assets/images/hanging_hoodie_studio_1798097985341.jpg':
+    '/assets/cutouts/hanging_hoodie_front.png',
+  '/src/assets/images/hanging_formal_shirt_studio_1798097983400.jpg':
+    '/assets/cutouts/hanging_formal_front.png',
+  // Raw hanging JPG backs → transparent cutout PNGs
+  '/src/assets/images/hanging_tshirt_back_1798099044799.jpg':
+    '/assets/cutouts/hanging_tshirt_back.png',
+  '/src/assets/images/hanging_jacket_back_1798099044175.jpg':
+    '/assets/cutouts/hanging_jacket_back.png',
+  '/src/assets/images/hanging_panjabi_back_1798099041489.jpg':
+    '/assets/cutouts/hanging_panjabi_back.png',
+  '/src/assets/images/hanging_hoodie_back_1798099046257.jpg':
+    '/assets/cutouts/hanging_hoodie_back.png',
+  '/src/assets/images/hanging_formal_shirt_back_1798099047200.jpg':
+    '/assets/cutouts/hanging_formal_back.png',
+  '/src/assets/images/hanging_polo_back_1798099961546.jpg':
+    '/assets/cutouts/hanging_polo_back.png',
+  // Raw women's model JPGs → transparent cutout PNGs
+  '/src/assets/images/womens_model_kurti_studio_1798097984418.jpg':
+    '/assets/cutouts/womens_kurti_front.png',
+  '/src/assets/images/womens_model_crimson_saree_1798098535232.jpg':
+    '/assets/cutouts/womens_crimson_saree_front.png',
+  '/src/assets/images/womens_model_crimson_back_1798099044315.jpg':
+    '/assets/cutouts/womens_crimson_saree_back.png',
+  '/src/assets/images/womens_model_royalblue_saree_1798098536218.jpg':
+    '/assets/cutouts/womens_royalblue_saree_front.png',
+  '/src/assets/images/womens_model_mustard_saree_1798098537048.jpg':
+    '/assets/cutouts/womens_mustard_saree_front.png',
+  '/src/assets/images/womens_model_teal_saree_1798098536566.jpg':
+    '/assets/cutouts/womens_teal_saree_front.png',
+  '/src/assets/images/womens_model_purple_saree_1798098535791.jpg':
+    '/assets/cutouts/womens_purple_saree_front.png',
+  '/src/assets/images/womens_model_pink_threepiece_1798100391476.jpg':
+    '/assets/cutouts/womens_pink_threepiece_front.png',
+  '/src/assets/images/womens_model_maroon_anarkali_1798100392313.jpg':
+    '/assets/cutouts/womens_maroon_anarkali_front.png',
+  '/src/assets/images/womens_model_sage_abaya_1798100393031.jpg':
+    '/assets/cutouts/womens_lavender_abaya_front.png',
+  '/src/assets/images/womens_model_coral_kurti_1798100392544.jpg':
+    '/assets/cutouts/womens_coral_kurti_front.png',
+  '/src/assets/images/womens_model_champagne_lehenga_1798100393737.jpg':
+    '/assets/cutouts/womens_champagne_lehenga_front.png',
+};
+
+const STUDIO_BACK_VIEW_MAP: Record<string, string> = {
+  '/assets/cutouts/hanging_tshirt_front.png':
+    '/assets/cutouts/hanging_tshirt_back.png',
+  '/assets/cutouts/hanging_jacket_front.png':
+    '/assets/cutouts/hanging_jacket_back.png',
+  '/assets/cutouts/hanging_panjabi_front.png':
+    '/assets/cutouts/hanging_panjabi_back.png',
+  '/assets/cutouts/hanging_hoodie_front.png':
+    '/assets/cutouts/hanging_hoodie_back.png',
+  '/assets/cutouts/hanging_formal_front.png':
+    '/assets/cutouts/hanging_formal_back.png',
+  '/assets/cutouts/hanging_polo_front.png':
+    '/assets/cutouts/hanging_polo_back.png',
+  '/assets/cutouts/womens_crimson_saree_front.png':
+    '/assets/cutouts/womens_crimson_saree_back.png',
+};
+
+export function resolveHangingDisplayUrl(url?: string): string {
+  if (!url) return '';
+  const trimmed = url.trim();
+  return LEGACY_TO_HANGING_STUDIO[trimmed] || trimmed;
+}
+
+export function resolveBackViewUrl(url?: string): string | null {
+  if (!url) return null;
+  const resolved = resolveHangingDisplayUrl(url);
+  return STUDIO_BACK_VIEW_MAP[resolved] || null;
+}
+
+export function isCutoutPngUrl(url?: string): boolean {
+  if (!url) return false;
+  return /^\/assets\/cutouts\/[a-z0-9_]+\.png$/i.test(url.trim());
+}
+
+export function isHangingCutoutUrl(url?: string): boolean {
+  if (!url) return false;
+  return (
+    /^\/assets\/cutouts\/hanging_[a-z0-9_]+\.png$/i.test(url.trim()) ||
+    /\/hanging_[a-z0-9_]+_studio_\d+\.jpg$/i.test(url.trim())
+  );
+}
+
+export function isModelStudioUrl(url?: string): boolean {
+  if (!url) return false;
+  return (
+    /^\/assets\/cutouts\/womens_[a-z0-9_]+\.png$/i.test(url.trim()) ||
+    /\/womens_model_[a-z0-9_]+_\d+\.jpg$/i.test(url.trim())
+  );
+}
+
+export function isWomensClothing(
+  product: Pick<Product, 'category' | 'iconKey' | 'name' | 'description'>
+): boolean {
+  if (product.category !== 'clothing') return false;
+  if (product.iconKey === 'kurti' || product.iconKey === 'saree') return true;
+  const hay = `${product.name} ${product.description}`.toLowerCase();
+  return /মেয়ে|নারী|মহিলা|কুর্তি|কামিজ|শাড়ি|শাড়ি|থ্রি.?পিস|সালোয়ার|ওড়না|লেহেঙ্গা|আবায়া|বোরকা|হিজাব|women|ladies|girl|kurti|kameez|saree|three.?piece|lehenga|abaya|hijab|dress/.test(
+    hay
+  );
 }

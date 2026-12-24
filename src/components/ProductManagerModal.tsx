@@ -928,7 +928,7 @@ export function ProductManagerModal({
         })
       );
       onProductsChanged();
-      onToast(`নতুন ${toAdd.length} টি প্রস্তুত পণ্য (পোশাক, ঘড়ি ও পাওয়ার ব্যাংকসহ) ক্লাউডে যোগ হয়েছে!`);
+      onToast(`নতুন ${toAdd.length} টি প্রস্তুত পণ্য (হ্যাঙ্গিং পোশাক, মেয়েদের কুর্তি মডেলসহ, ঘড়ি ও পাওয়ার ব্যাংক) ক্লাউডে যোগ হয়েছে!`);
     } catch (err) {
       setProductError('প্রস্তুত পণ্য যোগ করতে সমস্যা হয়েছে।');
       handleFirestoreError(err, OperationType.WRITE, 'products');

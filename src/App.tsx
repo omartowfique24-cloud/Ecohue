@@ -26,7 +26,6 @@ import {
 } from 'firebase/firestore';
 import {
   AlertTriangle,
-  ClipboardList,
   Headphones,
   Home,
   Layers,
@@ -37,11 +36,13 @@ import {
   Search,
   Shirt,
   ShoppingBag,
+  Sparkles,
   User as UserIcon,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthModal, type AuthModalMode } from './components/AuthModal';
 import { CartDrawer } from './components/CartDrawer';
+import { ClothingRackShowcase } from './components/ClothingRackShowcase';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header, type CancelAlertItem } from './components/Header';
 import { HeroSection } from './components/HeroSection';
@@ -53,6 +54,7 @@ import {
 } from './components/ProductManagerModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SvgLayerStudioModal } from './components/SvgLayerStudioModal';
+import { WomensBoutiqueSection } from './components/WomensBoutiqueSection';
 import { DEFAULT_STORE_SETTINGS, STARTER_PRODUCTS } from './data/starterProducts';
 import {
   ADMIN_EMAIL,
@@ -65,6 +67,7 @@ import {
 } from './lib/firebase';
 import {
   formatOrderRef,
+  isWomensClothing,
   type CartItem,
   type CategoryFilter,
   type IconKey,
@@ -164,6 +167,7 @@ function StorefrontApp() {
     useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
 
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>('all');
+  const [clothingViewMode, setClothingViewMode] = useState<'rack' | 'grid'>('rack');
   const [activeSource, setActiveSource] = useState<SourceFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
@@ -614,7 +618,12 @@ function StorefrontApp() {
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return displayedCatalog.filter((p) => {
-      const matchCat = activeCategory === 'all' || p.category === activeCategory;
+      const womens = isWomensClothing(p);
+      const matchCat =
+        activeCategory === 'all' ||
+        (activeCategory === 'electronics' && p.category === 'electronics') ||
+        (activeCategory === 'men' && p.category === 'clothing' && !womens) ||
+        (activeCategory === 'women' && p.category === 'clothing' && womens);
       const platform = p.sourcePlatform || 'ecohue';
       const matchSource = activeSource === 'all' || platform === activeSource;
       const matchSearch =
@@ -625,6 +634,27 @@ function StorefrontApp() {
       return matchCat && matchSource && matchSearch;
     });
   }, [displayedCatalog, activeCategory, activeSource, searchQuery]);
+
+  const menProducts = useMemo(
+    () =>
+      filteredProducts.filter(
+        (p) => p.category === 'clothing' && !isWomensClothing(p)
+      ),
+    [filteredProducts]
+  );
+
+  const womenProducts = useMemo(
+    () =>
+      filteredProducts.filter(
+        (p) => p.category === 'clothing' && isWomensClothing(p)
+      ),
+    [filteredProducts]
+  );
+
+  const electronicsProducts = useMemo(
+    () => filteredProducts.filter((p) => p.category === 'electronics'),
+    [filteredProducts]
+  );
 
   const cartCount = useMemo(
     () => cart.reduce((sum, item) => sum + item.qty, 0),
@@ -944,11 +974,12 @@ function StorefrontApp() {
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-2">
               <div className="flex flex-wrap items-center gap-3">
                 {/* Category tabs */}
-                <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg">
+                <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg">
                   {(
                     [
                       { key: 'all', label: 'সবগুলো' },
-                      { key: 'clothing', label: 'পোশাক' },
+                      { key: 'men', label: 'ছেলেদের' },
+                      { key: 'women', label: 'মেয়েদের' },
                       { key: 'electronics', label: 'ইলেকট্রনিক্স' },
                     ] as const
                   ).map((tab) => (
@@ -958,7 +989,9 @@ function StorefrontApp() {
                       onClick={() => setActiveCategory(tab.key)}
                       className={`px-3.5 py-1.5 text-sm font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                         activeCategory === tab.key
-                          ? 'bg-white text-slate-900 shadow-sm'
+                          ? tab.key === 'women'
+                            ? 'bg-rose-800 text-white shadow-sm'
+                            : 'bg-white text-slate-900 shadow-sm'
                           : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
@@ -1036,17 +1069,72 @@ function StorefrontApp() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-              {filteredProducts.map((product) => {
-                const activeVar =
-                  selectedVariants[product.id] ||
-                  product.variants[0] ||
-                  'Standard';
-                return (
-                  <ProductCard
-                    key={product.id}
-                    product={product}
-                    selectedVariant={activeVar}
+            <div className="space-y-10">
+              {/* 1. Dedicated Men's Clothing Section — Interactive Hanging Wire Rack */}
+              {(activeCategory === 'all' || activeCategory === 'men') &&
+                menProducts.length > 0 &&
+                (clothingViewMode === 'rack' ? (
+                  <ClothingRackShowcase
+                    products={menProducts}
+                    selectedVariants={selectedVariants}
+                    onSelectVariant={(id, variant) =>
+                      setSelectedVariants((prev) => ({ ...prev, [id]: variant }))
+                    }
+                    onAddToCart={handleAddToCart}
+                    isAdmin={isAdmin}
+                    onEdit={openEditProduct}
+                    onDelete={handleDeleteProduct}
+                    onSwitchToGrid={() => setClothingViewMode('grid')}
+                  />
+                ) : (
+                  <div id="mens-section" className="space-y-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="text-lg font-bold text-slate-900">
+                        ছেলেদের পোশাক ({menProducts.length}টি)
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setClothingViewMode('rack')}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <Shirt className="w-3.5 h-3.5" />
+                        <span>হ্যাঙ্গিং র‍্যাক ভিউ</span>
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                      {menProducts.map((product) => {
+                        const activeVar =
+                          selectedVariants[product.id] ||
+                          product.variants[0] ||
+                          'Standard';
+                        return (
+                          <ProductCard
+                            key={product.id}
+                            product={product}
+                            selectedVariant={activeVar}
+                            onSelectVariant={(id, variant) =>
+                              setSelectedVariants((prev) => ({
+                                ...prev,
+                                [id]: variant,
+                              }))
+                            }
+                            onAddToCart={handleAddToCart}
+                            isAdmin={isAdmin}
+                            onEdit={openEditProduct}
+                            onDelete={handleDeleteProduct}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+
+              {/* 2. Dedicated Women's Clothing Section — Full-length Model Lookbook & Silk Rail */}
+              {(activeCategory === 'all' || activeCategory === 'women') &&
+                womenProducts.length > 0 && (
+                  <WomensBoutiqueSection
+                    products={womenProducts}
+                    selectedVariants={selectedVariants}
                     onSelectVariant={(id, variant) =>
                       setSelectedVariants((prev) => ({ ...prev, [id]: variant }))
                     }
@@ -1055,8 +1143,50 @@ function StorefrontApp() {
                     onEdit={openEditProduct}
                     onDelete={handleDeleteProduct}
                   />
-                );
-              })}
+                )}
+
+              {/* 3. Standard Card Grid — Electronics & Gadgets */}
+              {(activeCategory === 'all' || activeCategory === 'electronics') &&
+                electronicsProducts.length > 0 && (
+                  <div className="space-y-4">
+                    {activeCategory === 'all' &&
+                      (menProducts.length > 0 || womenProducts.length > 0) && (
+                        <div className="flex items-baseline justify-between gap-3 pt-2 border-t border-slate-200/80">
+                          <h3 className="text-lg sm:text-xl font-bold text-slate-900">
+                            ইলেকট্রনিক্স ও গ্যাজেট
+                          </h3>
+                          <span className="text-xs font-medium text-slate-500 tabular-nums">
+                            {electronicsProducts.length}টি পণ্য
+                          </span>
+                        </div>
+                      )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                      {electronicsProducts.map((product) => {
+                        const activeVar =
+                          selectedVariants[product.id] ||
+                          product.variants[0] ||
+                          'Standard';
+                        return (
+                          <ProductCard
+                            key={product.id}
+                            product={product}
+                            selectedVariant={activeVar}
+                            onSelectVariant={(id, variant) =>
+                              setSelectedVariants((prev) => ({
+                                ...prev,
+                                [id]: variant,
+                              }))
+                            }
+                            onAddToCart={handleAddToCart}
+                            isAdmin={isAdmin}
+                            onEdit={openEditProduct}
+                            onDelete={handleDeleteProduct}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
             </div>
           )}
 
@@ -1307,17 +1437,32 @@ function StorefrontApp() {
         <button
           type="button"
           onClick={() => {
-            setActiveCategory('clothing');
+            setActiveCategory('men');
             document
               .getElementById('products-section')
               ?.scrollIntoView({ behavior: 'smooth' });
           }}
           className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold cursor-pointer ${
-            activeCategory === 'clothing' ? 'text-emerald-700' : 'text-slate-500'
+            activeCategory === 'men' ? 'text-emerald-700' : 'text-slate-500'
           }`}
         >
           <Shirt className="w-4 h-4" />
-          <span>পোশাক</span>
+          <span>ছেলেদের</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveCategory('women');
+            document
+              .getElementById('products-section')
+              ?.scrollIntoView({ behavior: 'smooth' });
+          }}
+          className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold cursor-pointer ${
+            activeCategory === 'women' ? 'text-rose-800' : 'text-slate-500'
+          }`}
+        >
+          <Sparkles className="w-4 h-4" />
+          <span>মেয়েদের</span>
         </button>
         <button
           type="button"
@@ -1335,14 +1480,6 @@ function StorefrontApp() {
         >
           <Headphones className="w-4 h-4" />
           <span>টেক</span>
-        </button>
-        <button
-          type="button"
-          onClick={user ? openOrdersPanel : () => openAuthModal('login')}
-          className="flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-slate-500 cursor-pointer"
-        >
-          <ClipboardList className="w-4 h-4" />
-          <span>{user ? 'অর্ডার' : 'লগ ইন'}</span>
         </button>
         <button
           type="button"

@@ -5,7 +5,6 @@ import {
   Pencil,
   Plus,
   Trash2,
-  X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
@@ -17,6 +16,7 @@ import {
   sanitizeProductDescription,
   type Product,
 } from '../lib/types';
+import { ProductDetailModal } from './ProductDetailModal';
 import { ProductVisual } from './ProductVisual';
 
 interface ProductCardProps {
@@ -311,189 +311,18 @@ export function ProductCard({
         </div>
       </article>
 
-      {/* Clean Product Photo Lightbox / Quick Detail Modal */}
-      {lightboxOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={product.name}
-        >
-          <div
-            className="absolute inset-0 bg-slate-950/70 backdrop-blur-[2px]"
-            onClick={() => setLightboxOpen(false)}
-          />
-          <div className="relative z-10 w-full max-w-2xl max-h-[90vh] bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col">
-            <button
-              type="button"
-              onClick={() => setLightboxOpen(false)}
-              className="absolute top-3 right-3 z-20 w-9 h-9 rounded-full bg-white/95 hover:bg-slate-100 text-slate-800 shadow border border-slate-200 flex items-center justify-center cursor-pointer"
-              aria-label="বন্ধ করুন"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div className="overflow-y-auto flex-1">
-              <div className="relative aspect-[4/3] sm:aspect-[16/11] w-full bg-white border-b border-slate-100">
-                <ProductVisual
-                  imageUrl={activePhoto}
-                  alt={product.name}
-                  category={product.category}
-                  iconKey={product.iconKey}
-                />
-                {discountPct > 0 && (
-                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-red-600 text-white text-xs font-bold shadow tabular-nums pointer-events-none">
-                    -{discountPct}% ছাড়
-                  </span>
-                )}
-                {hasGallery && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={goPrev}
-                      aria-label="আগের ছবি"
-                      className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/95 hover:bg-white text-slate-800 shadow border border-slate-200 flex items-center justify-center cursor-pointer"
-                    >
-                      <ChevronLeft className="w-5 h-5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={goNext}
-                      aria-label="পরের ছবি"
-                      className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/95 hover:bg-white text-slate-800 shadow border border-slate-200 flex items-center justify-center cursor-pointer"
-                    >
-                      <ChevronRight className="w-5 h-5" />
-                    </button>
-                  </>
-                )}
-              </div>
-
-              {hasGallery && (
-                <div className="px-4 py-3 bg-slate-50 border-b border-slate-100 flex items-center gap-2 overflow-x-auto">
-                  {uniqueImages.map((imgUrl, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setPhotoIdx(idx)}
-                      className={`w-14 h-14 rounded-lg overflow-hidden shrink-0 border-2 bg-white cursor-pointer ${
-                        idx === photoIdx
-                          ? 'border-emerald-600'
-                          : 'border-slate-200 opacity-75 hover:opacity-100'
-                      }`}
-                    >
-                      <img
-                        src={imgUrl}
-                        alt={`${product.name} ছবি ${idx + 1}`}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-contain"
-                      />
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <div className="p-5 space-y-3">
-                <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                  <span>{categoryLabelBn(product.category)}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className={stockToneClass}>{stockLabel}</span>
-                  {showSource && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-semibold text-slate-700">
-                        ডেলিভারি করবে: {platformLabel(product.sourcePlatform)}
-                      </span>
-                    </>
-                  )}
-                </div>
-
-                <h3 className="text-lg font-bold text-slate-900 leading-snug">
-                  {product.name}
-                </h3>
-
-                {!hideRedundantDesc && (
-                  <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line break-words max-h-80 overflow-y-auto pr-1">
-                    {cleanDescription}
-                  </p>
-                )}
-
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {product.variants.map((variant) => {
-                    const active = variant === selectedVariant;
-                    return (
-                      <button
-                        key={variant}
-                        type="button"
-                        onClick={() => onSelectVariant(product.id, variant)}
-                        className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-emerald-50 border-emerald-600 text-emerald-800'
-                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-300'
-                        }`}
-                      >
-                        {variant}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
-                  <div>
-                    <div className="flex flex-wrap items-baseline gap-2">
-                      <span className="text-2xl font-bold text-emerald-700 tabular-nums">
-                        {formatBDT(product.price)}
-                      </span>
-                      {discountPct > 0 && product.originalPrice && (
-                        <>
-                          <span className="text-sm text-slate-400 line-through tabular-nums">
-                            {formatBDT(product.originalPrice)}
-                          </span>
-                          <span className="text-xs font-bold text-red-600 tabular-nums">
-                            -{discountPct}% ছাড়
-                          </span>
-                        </>
-                      )}
-                    </div>
-                    {showSource && !isAffiliate && (
-                      <p className="text-[11px] text-slate-500">
-                        {platformLabel(product.sourcePlatform)} মূল্য · অর্ডার KalyxBD-তে
-                      </p>
-                    )}
-                  </div>
-                  {isAffiliate ? (
-                    <a
-                      href={product.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer sponsored"
-                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
-                    >
-                      <span>এখনই কিনুন</span>
-                      <ExternalLink className="w-4 h-4" />
-                    </a>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={!effectiveInStock}
-                      onClick={() => {
-                        onAddToCart(product, selectedVariant);
-                        setLightboxOpen(false);
-                      }}
-                      className={`inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg text-sm font-semibold ${
-                        effectiveInStock
-                          ? 'bg-slate-900 hover:bg-emerald-600 text-white cursor-pointer'
-                          : 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                      }`}
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>{effectiveInStock ? 'ব্যাগে যোগ করুন' : 'স্টক আউট'}</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <ProductDetailModal
+        product={product}
+        open={lightboxOpen}
+        initialPhotoIdx={photoIdx}
+        selectedVariant={selectedVariant}
+        onSelectVariant={onSelectVariant}
+        onAddToCart={onAddToCart}
+        onClose={() => setLightboxOpen(false)}
+        isAdmin={isAdmin}
+        onEdit={onEdit}
+        onDelete={onDelete}
+      />
     </>
   );
 }

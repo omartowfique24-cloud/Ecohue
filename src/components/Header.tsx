@@ -118,14 +118,25 @@ export function Header({
           </button>
           <button
             type="button"
-            onClick={() => handleNavCategory('clothing')}
+            onClick={() => handleNavCategory('men')}
             className={`whitespace-nowrap shrink-0 transition-colors cursor-pointer py-1 border-b-2 ${
-              activeCategory === 'clothing'
+              activeCategory === 'men'
                 ? 'text-slate-900 border-emerald-600'
                 : 'border-transparent hover:text-slate-900'
             }`}
           >
-            পোশাক
+            ছেলেদের
+          </button>
+          <button
+            type="button"
+            onClick={() => handleNavCategory('women')}
+            className={`whitespace-nowrap shrink-0 transition-colors cursor-pointer py-1 border-b-2 ${
+              activeCategory === 'women'
+                ? 'text-rose-900 border-rose-700'
+                : 'border-transparent hover:text-rose-800'
+            }`}
+          >
+            মেয়েদের
           </button>
           <button
             type="button"
@@ -299,10 +310,17 @@ export function Header({
           </button>
           <button
             type="button"
-            onClick={() => handleNavCategory('clothing')}
+            onClick={() => handleNavCategory('men')}
             className="text-left px-3 py-2.5 rounded-lg text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
           >
-            পোশাক
+            ছেলেদের পোশাক
+          </button>
+          <button
+            type="button"
+            onClick={() => handleNavCategory('women')}
+            className="text-left px-3 py-2.5 rounded-lg text-sm font-medium text-rose-800 hover:bg-rose-50 cursor-pointer"
+          >
+            মেয়েদের পোশাক
           </button>
           <button
             type="button"

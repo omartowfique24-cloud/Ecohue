@@ -107,6 +107,21 @@ function FallbackArtwork({
           <path d="M60 28v26" stroke="#0f172a" strokeWidth="2.2" strokeLinecap="round" />
         </svg>
       );
+    case 'kurti':
+    case 'saree':
+      return (
+        <svg viewBox="0 0 120 120" className="w-24 h-24 text-emerald-700" fill="none">
+          <rect x="18" y="18" width="84" height="84" rx="22" className="fill-white/75" />
+          <path
+            d="M47 26c4 6 22 6 26 0l12 14-6 16-6-2 6 40H41l6-40-6 2-6-16 12-14z"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinejoin="round"
+            className="fill-emerald-50"
+          />
+          <path d="M52 38l8 8 8-8" stroke="#b45309" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      );
     case 'watch':
       return (
         <svg viewBox="0 0 120 120" className="w-24 h-24 text-slate-800" fill="none">
@@ -171,6 +186,11 @@ export function ProductVisual({
   const showImage = Boolean(imageUrl && imageUrl.trim().length > 0 && !failed);
 
   const isStudioLocal = imageUrl.startsWith('/src/assets/images/');
+  const isTransparentCutout = /^\/assets\/cutouts\/[a-z0-9_]+\.png$/i.test(
+    imageUrl.trim()
+  );
+  const isPortraitOrCutout =
+    isTransparentCutout || /\/(hanging_|womens_model_)/i.test(imageUrl);
 
   if (showImage) {
     return (
@@ -180,7 +200,11 @@ export function ProductVisual({
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
         className={`w-full h-full transition-transform duration-300 group-hover:scale-[1.03] ${
-          isStudioLocal
+          isTransparentCutout
+            ? 'object-contain bg-transparent drop-shadow-[0_10px_14px_rgba(15,23,42,0.14)]'
+            : isPortraitOrCutout
+            ? 'object-contain bg-white'
+            : isStudioLocal
             ? 'object-cover'
             : 'object-contain bg-white p-1.5'
         } ${className}`}
