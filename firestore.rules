@@ -73,7 +73,7 @@ service cloud.firestore {
           'variants', 'imageUrl', 'inStock', 'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'name', 'category', 'saleMode', 'price', 'description',
+          'name', 'category', 'saleMode', 'price', 'originalPrice', 'description',
           'variants', 'imageUrl', 'galleryUrls', 'galleryImageIds',
           'iconKey', 'sourcePlatform', 'sourceUrl', 'brandName',
           'inStock', 'ownerId', 'createdAt', 'updatedAt'
@@ -82,6 +82,7 @@ service cloud.firestore {
         data.category in ['clothing', 'electronics'] &&
         (!('saleMode' in data) || (data.saleMode in ['dropship', 'affiliate'])) &&
         data.price is number && data.price >= 0 && data.price <= 10000000 &&
+        (!('originalPrice' in data) || (data.originalPrice is number && data.originalPrice >= 0 && data.originalPrice <= 10000000)) &&
         data.description is string && data.description.size() <= 600 &&
         data.variants is list && data.variants.size() >= 1 && data.variants.size() <= 10 &&
         data.variants[0] is string && data.variants[0].size() >= 1 && data.variants[0].size() <= 40 &&
@@ -129,6 +130,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'storeName', 'storeTagline', 'logoUrl', 'whatsappNumber',
           'deliveryInsideDhaka', 'deliveryOutsideDhaka', 'paymentNumber',
+          'supportPhone', 'supportEmail',
           'forwardEmail', 'supplierWhatsapp', 'amazonAffiliateTag',
           'updatedBy', 'updatedAt'
         ]) &&
@@ -140,6 +142,8 @@ service cloud.firestore {
         data.deliveryInsideDhaka is number && data.deliveryInsideDhaka >= 0 && data.deliveryInsideDhaka <= 5000 &&
         data.deliveryOutsideDhaka is number && data.deliveryOutsideDhaka >= 0 && data.deliveryOutsideDhaka <= 5000 &&
         (!('paymentNumber' in data) || (data.paymentNumber is string && data.paymentNumber.size() <= 30)) &&
+        (!('supportPhone' in data) || (data.supportPhone is string && data.supportPhone.size() <= 30)) &&
+        (!('supportEmail' in data) || (data.supportEmail is string && data.supportEmail.size() <= 200)) &&
         (!('forwardEmail' in data) || (data.forwardEmail is string && data.forwardEmail.size() <= 200)) &&
         (!('supplierWhatsapp' in data) || (data.supplierWhatsapp is string && data.supplierWhatsapp.size() <= 20 && (data.supplierWhatsapp.size() == 0 || data.supplierWhatsapp.matches('^[0-9]+$')))) &&
         (!('amazonAffiliateTag' in data) || (data.amazonAffiliateTag is string && data.amazonAffiliateTag.size() <= 60)) &&
@@ -230,7 +234,7 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'name', 'category', 'saleMode', 'price', 'description',
+          'name', 'category', 'saleMode', 'price', 'originalPrice', 'description',
           'variants', 'imageUrl', 'galleryUrls', 'galleryImageIds',
           'iconKey', 'sourcePlatform', 'sourceUrl', 'brandName',
           'inStock', 'updatedAt'
@@ -301,6 +305,7 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'storeName', 'storeTagline', 'logoUrl', 'whatsappNumber',
           'deliveryInsideDhaka', 'deliveryOutsideDhaka', 'paymentNumber',
+          'supportPhone', 'supportEmail',
           'forwardEmail', 'supplierWhatsapp', 'amazonAffiliateTag',
           'updatedBy', 'updatedAt'
         ]);

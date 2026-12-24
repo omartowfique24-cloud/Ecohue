@@ -23,6 +23,7 @@ export interface Product {
   category: ProductCategory;
   saleMode?: SaleMode;
   price: number;
+  originalPrice?: number;
   description: string;
   variants: string[];
   imageUrl: string;
@@ -46,6 +47,8 @@ export interface StoreSettings {
   deliveryInsideDhaka: number;
   deliveryOutsideDhaka: number;
   paymentNumber?: string;
+  supportPhone?: string;
+  supportEmail?: string;
   forwardEmail?: string;
   supplierWhatsapp?: string;
   amazonAffiliateTag?: string;
@@ -118,6 +121,8 @@ export const LIMITS = {
   WHATSAPP_MAX: 20,
   DELIVERY_CHARGE_MAX: 5000,
   PAYMENT_NUMBER_MAX: 30,
+  SUPPORT_PHONE_MAX: 30,
+  SUPPORT_EMAIL_MAX: 200,
   FORWARD_EMAIL_MAX: 200,
   SUPPLIER_WA_MAX: 20,
   AFFILIATE_TAG_MAX: 60,
@@ -345,6 +350,14 @@ export function appendAmazonAffiliateTag(rawUrl: string, tag: string): string {
   } catch {
     return cleanUrl;
   }
+}
+
+export function getDiscountPercent(price: number, originalPrice?: number): number {
+  if (!originalPrice || !Number.isFinite(originalPrice) || !Number.isFinite(price)) {
+    return 0;
+  }
+  if (originalPrice <= price || originalPrice <= 0) return 0;
+  return Math.min(99, Math.round(((originalPrice - price) / originalPrice) * 100));
 }
 
 export function formatBDT(amount: number): string {

@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import {
   categoryLabelBn,
   formatBDT,
+  getDiscountPercent,
   isValidExternalUrl,
   platformLabel,
   sanitizeProductDescription,
@@ -47,6 +48,7 @@ export function ProductCard({
   );
 
   const isAffiliate = product.saleMode === 'affiliate' && validSourceLink;
+  const discountPct = getDiscountPercent(product.price, product.originalPrice);
   const cleanDescription = sanitizeProductDescription(product.description);
   const hideRedundantDesc =
     !cleanDescription ||
@@ -94,6 +96,12 @@ export function ProductCard({
               iconKey={product.iconKey}
             />
           </button>
+
+          {discountPct > 0 && (
+            <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-red-600 text-white text-[11px] font-bold shadow-sm tabular-nums pointer-events-none">
+              -{discountPct}% ছাড়
+            </span>
+          )}
 
           {hasGallery && (
             <>
@@ -232,9 +240,16 @@ export function ProductCard({
           {/* Baseline-aligned price & CTA button */}
           <div className="mt-auto pt-3.5 border-t border-slate-100 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <span className="block text-lg font-bold text-emerald-700 tabular-nums leading-tight">
-                {formatBDT(product.price)}
-              </span>
+              <div className="flex flex-wrap items-baseline gap-1.5 leading-tight">
+                <span className="text-lg font-bold text-emerald-700 tabular-nums">
+                  {formatBDT(product.price)}
+                </span>
+                {discountPct > 0 && product.originalPrice && (
+                  <span className="text-xs text-slate-400 line-through tabular-nums">
+                    {formatBDT(product.originalPrice)}
+                  </span>
+                )}
+              </div>
               {showSource && !isAffiliate && (
                 <span className="block text-[10px] font-medium text-slate-500 mt-0.5">
                   {platformLabel(product.sourcePlatform)} মূল্য
@@ -300,6 +315,11 @@ export function ProductCard({
                   category={product.category}
                   iconKey={product.iconKey}
                 />
+                {discountPct > 0 && (
+                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-red-600 text-white text-xs font-bold shadow tabular-nums pointer-events-none">
+                    -{discountPct}% ছাড়
+                  </span>
+                )}
                 {hasGallery && (
                   <>
                     <button
@@ -401,9 +421,21 @@ export function ProductCard({
 
                 <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
                   <div>
-                    <span className="text-2xl font-bold text-emerald-700 tabular-nums">
-                      {formatBDT(product.price)}
-                    </span>
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <span className="text-2xl font-bold text-emerald-700 tabular-nums">
+                        {formatBDT(product.price)}
+                      </span>
+                      {discountPct > 0 && product.originalPrice && (
+                        <>
+                          <span className="text-sm text-slate-400 line-through tabular-nums">
+                            {formatBDT(product.originalPrice)}
+                          </span>
+                          <span className="text-xs font-bold text-red-600 tabular-nums">
+                            -{discountPct}% ছাড়
+                          </span>
+                        </>
+                      )}
+                    </div>
                     {showSource && !isAffiliate && (
                       <p className="text-[11px] text-slate-500">
                         {platformLabel(product.sourcePlatform)} মূল্য · অর্ডার Ecohue-তে

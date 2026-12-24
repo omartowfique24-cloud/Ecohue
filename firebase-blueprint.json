@@ -23,6 +23,10 @@
           "type": "number",
           "description": "Selling price in BDT (admin-only control)."
         },
+        "originalPrice": {
+          "type": "number",
+          "description": "Optional pre-discount regular price in BDT used to display discount % badge."
+        },
         "description": {
           "type": "string",
           "maxLength": 600
@@ -149,6 +153,16 @@
           "type": "string",
           "maxLength": 30,
           "description": "Merchant bKash/Nagad/Rocket number displayed on payment checkout."
+        },
+        "supportPhone": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Public customer care phone number shown in storefront footer and orders panel."
+        },
+        "supportEmail": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Public customer care email address shown in storefront footer and orders panel."
         },
         "forwardEmail": {
           "type": "string",

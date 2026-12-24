@@ -24,7 +24,9 @@ import {
   LogOut,
   Mail,
   MapPin,
+  MessageCircle,
   Package,
+  Phone,
   Plus,
   Search,
   Send,
@@ -54,6 +56,7 @@ import {
   formatBDT,
   formatOrderRef,
   generateDeliveryOtp,
+  getDiscountPercent,
   isValidExternalUrl,
   isValidUrlOrPath,
   LIMITS,
@@ -145,6 +148,8 @@ export function ProductManagerModal({
   const [category, setCategory] = useState<ProductCategory>('clothing');
   const [saleMode, setSaleMode] = useState<SaleMode>('dropship');
   const [price, setPrice] = useState('');
+  const [originalPrice, setOriginalPrice] = useState('');
+  const [discountPercentInput, setDiscountPercentInput] = useState('');
   const [costPrice, setCostPrice] = useState('');
   const [supplierNote, setSupplierNote] = useState('');
   const [description, setDescription] = useState('');
@@ -207,6 +212,8 @@ export function ProductManagerModal({
   const [uploadedLogoData, setUploadedLogoData] = useState('');
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [whatsappNumber, setWhatsappNumber] = useState(settings.whatsappNumber);
+  const [supportPhone, setSupportPhone] = useState(settings.supportPhone || '');
+  const [supportEmail, setSupportEmail] = useState(settings.supportEmail || '');
   const [paymentNumber, setPaymentNumber] = useState(
     settings.paymentNumber || ''
   );
@@ -238,6 +245,10 @@ export function ProductManagerModal({
       setCategory(editingProduct.category);
       setSaleMode(editingProduct.saleMode || 'dropship');
       setPrice(String(editingProduct.price));
+      const origNum = Number(editingProduct.originalPrice || 0);
+      setOriginalPrice(origNum > 0 ? String(origNum) : '');
+      const initialPct = getDiscountPercent(editingProduct.price, origNum);
+      setDiscountPercentInput(initialPct > 0 ? String(initialPct) : '');
       setDescription(editingProduct.description);
       setVariantsInput(editingProduct.variants.join(', '));
       if (editingProduct.imageUrl.startsWith('data:image/')) {
@@ -321,6 +332,8 @@ export function ProductManagerModal({
       setCategory('clothing');
       setSaleMode('dropship');
       setPrice('');
+      setOriginalPrice('');
+      setDiscountPercentInput('');
       setCostPrice('');
       setSupplierNote('');
       setDescription('');
@@ -350,6 +363,8 @@ export function ProductManagerModal({
       setLogoUrl(settings.logoUrl);
     }
     setWhatsappNumber(settings.whatsappNumber);
+    setSupportPhone(settings.supportPhone || '');
+    setSupportEmail(settings.supportEmail || '');
     setPaymentNumber(settings.paymentNumber || '');
     setForwardEmail(settings.forwardEmail || '');
     setSupplierWhatsapp(settings.supplierWhatsapp || '');
@@ -604,6 +619,8 @@ export function ProductManagerModal({
 
     const cleanName = name.trim().slice(0, LIMITS.PRODUCT_NAME_MAX);
     const parsedPrice = Number(price);
+    const parsedOriginalPrice =
+      originalPrice.trim() === '' ? 0 : Number(originalPrice);
     const parsedCost = costPrice.trim() === '' ? 0 : Number(costPrice);
     const cleanNote = supplierNote.trim().slice(0, 400);
     const cleanDesc = sanitizeProductDescription(description);
@@ -626,6 +643,14 @@ export function ProductManagerModal({
       parsedPrice > LIMITS.PRODUCT_PRICE_MAX
     ) {
       setProductError('সঠিক বিক্রয়মূল্য লিখুন।');
+      return;
+    }
+    if (
+      !Number.isFinite(parsedOriginalPrice) ||
+      parsedOriginalPrice < 0 ||
+      parsedOriginalPrice > LIMITS.PRODUCT_PRICE_MAX
+    ) {
+      setProductError('সঠিক পূর্বের / আসল দাম লিখুন অথবা ফাঁকা রাখুন।');
       return;
     }
     if (
@@ -703,12 +728,16 @@ export function ProductManagerModal({
         });
       const nextGalleryImageIds = uploadAssignments.map((u) => u.id);
 
+      const safeOriginalPrice =
+        parsedOriginalPrice > parsedPrice ? Math.round(parsedOriginalPrice) : 0;
+
       if (editingProduct && !editingProduct.isStarterPreview) {
         await updateDoc(doc(db, 'products', targetId), {
           name: cleanName,
           category,
           saleMode,
           price: Math.round(parsedPrice),
+          originalPrice: safeOriginalPrice,
           description: cleanDesc,
           variants: parsedVariants,
           imageUrl: cleanImageUrl,
@@ -727,6 +756,7 @@ export function ProductManagerModal({
           category,
           saleMode,
           price: Math.round(parsedPrice),
+          originalPrice: safeOriginalPrice,
           description: cleanDesc,
           variants: parsedVariants,
           imageUrl: cleanImageUrl,
@@ -1173,6 +1203,12 @@ export function ProductManagerModal({
     const cleanTagline = storeTagline.trim().slice(0, LIMITS.STORE_TAGLINE_MAX);
     const cleanLogo = logoUrl.trim() || DEFAULT_LOGO_URL;
     const cleanWa = whatsappNumber.replace(/[^0-9]/g, '');
+    const cleanSupportPhone = supportPhone
+      .trim()
+      .slice(0, LIMITS.SUPPORT_PHONE_MAX);
+    const cleanSupportEmail = supportEmail
+      .trim()
+      .slice(0, LIMITS.SUPPORT_EMAIL_MAX);
     const cleanPayNum = paymentNumber.trim().slice(0, LIMITS.PAYMENT_NUMBER_MAX);
     const cleanForwardEmail = forwardEmail.trim().slice(0, LIMITS.FORWARD_EMAIL_MAX);
     const cleanSupplierWa = supplierWhatsapp.replace(/[^0-9]/g, '');
@@ -1213,6 +1249,10 @@ export function ProductManagerModal({
       setSettingsError('সঠিক ফরওয়ার্ড ইমেইল লিখুন অথবা ফাঁকা রাখুন।');
       return;
     }
+    if (cleanSupportEmail && !cleanSupportEmail.includes('@')) {
+      setSettingsError('সঠিক কাস্টমার কেয়ার ইমেইল লিখুন অথবা ফাঁকা রাখুন।');
+      return;
+    }
     if (
       !Number.isFinite(feeIn) ||
       feeIn < 0 ||
@@ -1232,6 +1272,8 @@ export function ProductManagerModal({
         storeTagline: cleanTagline,
         logoUrl: cleanLogo,
         whatsappNumber: cleanWa,
+        supportPhone: cleanSupportPhone,
+        supportEmail: cleanSupportEmail,
         deliveryInsideDhaka: Math.round(feeIn),
         deliveryOutsideDhaka: Math.round(feeOut),
         paymentNumber: cleanPayNum,
@@ -1715,7 +1757,7 @@ export function ProductManagerModal({
 
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        বিক্রয়মূল্য (টাকা ৳) *
+                        বিক্রয়মূল্য / ছাড়ের পরের দাম (৳) *
                       </label>
                       <input
                         type="number"
@@ -1723,8 +1765,18 @@ export function ProductManagerModal({
                         min={0}
                         max={LIMITS.PRODUCT_PRICE_MAX}
                         value={price}
-                        onChange={(e) => setPrice(e.target.value)}
-                        placeholder="ক্রেতা যা দেখবে (যেমন: 1450)"
+                        onChange={(e) => {
+                          const nextVal = e.target.value;
+                          setPrice(nextVal);
+                          const pNum = Number(nextVal);
+                          const oNum = Number(originalPrice);
+                          if (nextVal.trim() !== '' && Number.isFinite(pNum) && oNum > pNum) {
+                            setDiscountPercentInput(String(getDiscountPercent(pNum, oNum)));
+                          } else if (oNum > 0) {
+                            setDiscountPercentInput('');
+                          }
+                        }}
+                        placeholder="ক্রেতা যা দেখবে (যেমন: 799)"
                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
                       />
                       {sourceUrl.trim() && isValidExternalUrl(sourceUrl.trim()) && (
@@ -1740,6 +1792,95 @@ export function ProductManagerModal({
                           </span>
                         </a>
                       )}
+                    </div>
+
+                    <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 bg-rose-50/60 border border-rose-200/80 rounded-xl p-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-800 mb-1">
+                          পূর্বের / আসল দাম (৳ — ঐচ্ছিক)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={LIMITS.PRODUCT_PRICE_MAX}
+                          value={originalPrice}
+                          onChange={(e) => {
+                            const nextOrig = e.target.value;
+                            setOriginalPrice(nextOrig);
+                            const oNum = Number(nextOrig);
+                            const pNum = Number(price);
+                            const pctNum = Number(discountPercentInput);
+                            if (nextOrig.trim() === '' || !Number.isFinite(oNum) || oNum <= 0) {
+                              setDiscountPercentInput('');
+                            } else if (price.trim() !== '' && Number.isFinite(pNum) && pNum > 0) {
+                              const pct = getDiscountPercent(pNum, oNum);
+                              setDiscountPercentInput(pct > 0 ? String(pct) : '');
+                            } else if (Number.isFinite(pctNum) && pctNum >= 1 && pctNum <= 99) {
+                              setPrice(String(Math.round(oNum * (1 - pctNum / 100))));
+                            }
+                          }}
+                          placeholder="যেমন: 1500 (কেটে দেখাবে)"
+                          className="w-full px-3 py-2 text-sm bg-white border border-rose-200 rounded-lg tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-800 mb-1">
+                          ছাড় (%) — অটো হিসাব
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={99}
+                          value={discountPercentInput}
+                          onChange={(e) => {
+                            const nextPctStr = e.target.value;
+                            setDiscountPercentInput(nextPctStr);
+                            if (nextPctStr.trim() === '') return;
+                            const pctNum = Number(nextPctStr);
+                            if (!Number.isFinite(pctNum) || pctNum < 1 || pctNum > 99) return;
+                            const oNum = Number(originalPrice);
+                            const pNum = Number(price);
+                            if (Number.isFinite(oNum) && oNum > 0) {
+                              setPrice(String(Math.round(oNum * (1 - pctNum / 100))));
+                            } else if (Number.isFinite(pNum) && pNum > 0) {
+                              setOriginalPrice(
+                                String(Math.round(pNum / (1 - pctNum / 100)))
+                              );
+                            }
+                          }}
+                          placeholder="যেমন: 47"
+                          className="w-full px-3 py-2 text-sm bg-white border border-rose-200 rounded-lg tabular-nums"
+                        />
+                      </div>
+                      {(() => {
+                        const previewPct = getDiscountPercent(
+                          Number(price || 0),
+                          Number(originalPrice || 0)
+                        );
+                        if (previewPct > 0) {
+                          return (
+                            <p className="sm:col-span-2 text-[11px] font-semibold text-rose-700 tabular-nums">
+                              ক্রেতা কার্ডে দেখবে: -{previewPct}% ছাড় ({formatBDT(Number(originalPrice))} → {formatBDT(Number(price))})
+                            </p>
+                          );
+                        }
+                        if (
+                          originalPrice.trim() !== '' &&
+                          Number(originalPrice) > 0 &&
+                          Number(originalPrice) <= Number(price || 0)
+                        ) {
+                          return (
+                            <p className="sm:col-span-2 text-[11px] font-medium text-amber-700">
+                              ছাড় (%) দেখাতে পূর্বের দাম অবশ্যই বিক্রয়মূল্যের চেয়ে বেশি হতে হবে।
+                            </p>
+                          );
+                        }
+                        return (
+                          <p className="sm:col-span-2 text-[11px] text-slate-600">
+                            পূর্বের দাম ও বিক্রয়মূল্য দিলে ছাড়ের % নিজে থেকেই হিসাব হবে; অথবা ছাড় (%) লিখলে দাম অটো হিসাব হবে।
+                          </p>
+                        );
+                      })()}
                     </div>
 
                     <div>
@@ -1817,6 +1958,9 @@ export function ProductManagerModal({
                         placeholder="যেমন: Daraz সেলার, ৮% কমিশন"
                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                       />
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        এটি শুধু আপনি দেখবেন (ক্রেতা দেখবে না)। ক্রেতাকে ছাড় (%) দেখাতে উপরের &ldquo;পূর্বের দাম / ছাড় (%)&rdquo; ঘর ব্যবহার করুন।
+                      </p>
                     </div>
                   </div>
 
@@ -2691,6 +2835,49 @@ export function ProductManagerModal({
                       })}
                     </div>
                   )}
+
+                  {!isAdmin &&
+                    (settings.supportPhone ||
+                      settings.supportEmail ||
+                      (settings.whatsappNumber &&
+                        settings.whatsappNumber !== '8801700000000')) && (
+                      <div className="mt-4 bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5 space-y-2">
+                        <p className="text-xs font-bold text-slate-900">
+                          কাস্টমার কেয়ার / সাহায্য দরকার?
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {settings.supportPhone && (
+                            <a
+                              href={`tel:${settings.supportPhone.replace(/[^+\d]/g, '')}`}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-emerald-400 text-xs font-semibold text-slate-800"
+                            >
+                              <Phone className="w-3.5 h-3.5 text-emerald-700" />
+                              <span className="tabular-nums">{settings.supportPhone}</span>
+                            </a>
+                          )}
+                          {settings.whatsappNumber && (
+                            <a
+                              href={`https://wa.me/${settings.whatsappNumber.replace(/[^0-9]/g, '')}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold text-white"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              <span>WhatsApp সাপোর্ট</span>
+                            </a>
+                          )}
+                          {settings.supportEmail && (
+                            <a
+                              href={`mailto:${settings.supportEmail}`}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-emerald-400 text-xs font-semibold text-slate-800"
+                            >
+                              <Mail className="w-3.5 h-3.5 text-emerald-700" />
+                              <span>{settings.supportEmail}</span>
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    )}
                 </div>
                 );
               })()}
@@ -2896,6 +3083,45 @@ export function ProductManagerModal({
                       placeholder="01XXXXXXXXX"
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
                     />
+                  </div>
+
+                  {/* Customer Care Contact Info (Shown in Storefront Footer) */}
+                  <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-4 space-y-3">
+                    <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                      <Phone className="w-4 h-4 text-emerald-700" />
+                      <span>কাস্টমার কেয়ার তথ্য (ফুটারে দেখাবে)</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          কাস্টমার কেয়ার ফোন নম্বর
+                        </label>
+                        <input
+                          type="tel"
+                          maxLength={LIMITS.SUPPORT_PHONE_MAX}
+                          value={supportPhone}
+                          onChange={(e) => setSupportPhone(e.target.value)}
+                          placeholder="01XXXXXXXXX"
+                          className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          কাস্টমার কেয়ার ইমেইল
+                        </label>
+                        <input
+                          type="email"
+                          maxLength={LIMITS.SUPPORT_EMAIL_MAX}
+                          value={supportEmail}
+                          onChange={(e) => setSupportEmail(e.target.value)}
+                          placeholder="support@ecohue.com"
+                          className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                        />
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-slate-600">
+                      উপরের <span className="font-semibold">WhatsApp নম্বর</span>-টিই কাস্টমার কেয়ারের WhatsApp চ্যাট বাটনে ব্যবহৃত হবে।
+                    </p>
                   </div>
 
                   {/* Order Forwarding & Affiliate Tag Settings */}
