@@ -107,7 +107,9 @@ export function HeroSection({
             <div>
               <h2 className="text-sm font-semibold text-slate-900">সরাসরি ডেলিভারি ও লোকেশন ট্র্যাক</h2>
               <p className="text-xs text-slate-600 mt-0.5 tabular-nums">
-                ঢাকার ভেতরে {formatBDT(deliveryInsideDhaka)} · বাইরে {formatBDT(deliveryOutsideDhaka)}
+                {deliveryInsideDhaka === deliveryOutsideDhaka
+                  ? `সারাদেশে ডেলিভারি চার্জ ${formatBDT(deliveryInsideDhaka)}`
+                  : `ঢাকার ভেতরে ${formatBDT(deliveryInsideDhaka)} · বাইরে ${formatBDT(deliveryOutsideDhaka)}`}
               </p>
             </div>
           </div>
@@ -115,7 +117,9 @@ export function HeroSection({
             <Wallet className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
             <div>
               <h2 className="text-sm font-semibold text-slate-900">ক্যাশ অন ডেলিভারি ও অনলাইন পেমেন্ট</h2>
-              <p className="text-xs text-slate-600 mt-0.5">ক্যাশ অন ডেলিভারি · bKash · Nagad · Rocket · কার্ড</p>
+              <p className="text-xs text-slate-600 mt-0.5">
+                COD · bKash · Nagad · Rocket · Visa · Mastercard · AMEX · Nexus · TakaPay · Q-Cash
+              </p>
             </div>
           </div>
           <div className="flex items-start gap-3">

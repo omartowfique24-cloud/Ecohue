@@ -35,6 +35,7 @@ export interface Product {
   sourceUrl?: string;
   brandName?: string;
   inStock: boolean;
+  stockQty?: number;
   ownerId: string;
   isStarterPreview?: boolean;
 }
@@ -47,6 +48,10 @@ export interface StoreSettings {
   deliveryInsideDhaka: number;
   deliveryOutsideDhaka: number;
   paymentNumber?: string;
+  bankName?: string;
+  bankAccountName?: string;
+  bankAccountNumber?: string;
+  bankBranch?: string;
   supportPhone?: string;
   supportEmail?: string;
   forwardEmail?: string;
@@ -73,6 +78,7 @@ export interface CartItem {
   imageUrl: string;
   category: ProductCategory;
   sourcePlatform?: SourcePlatform;
+  stockQty?: number;
 }
 
 export interface OrderRecord {
@@ -106,8 +112,9 @@ export interface OrderRecord {
 // Validation limits synced verbatim with firebase-blueprint.json & firestore.rules
 export const LIMITS = {
   PRODUCT_NAME_MAX: 120,
-  PRODUCT_DESC_MAX: 600,
+  PRODUCT_DESC_MAX: 5000,
   PRODUCT_PRICE_MAX: 10000000,
+  STOCK_QTY_MAX: 1000000,
   PRODUCT_VARIANTS_MIN: 1,
   PRODUCT_VARIANTS_MAX: 10,
   VARIANT_LABEL_MAX: 40,
@@ -121,6 +128,10 @@ export const LIMITS = {
   WHATSAPP_MAX: 20,
   DELIVERY_CHARGE_MAX: 5000,
   PAYMENT_NUMBER_MAX: 30,
+  BANK_NAME_MAX: 80,
+  BANK_HOLDER_MAX: 100,
+  BANK_ACCOUNT_MAX: 40,
+  BANK_BRANCH_MAX: 100,
   SUPPORT_PHONE_MAX: 30,
   SUPPORT_EMAIL_MAX: 200,
   FORWARD_EMAIL_MAX: 200,
@@ -223,7 +234,10 @@ export function sanitizeProductDescription(raw: string): string {
     .replace(/^\s*(product\s*name|title)\s*:\s*/gim, '')
     .replace(/product\s*price\s*:\s*[^\n|]+/gi, ' ')
     .replace(/share\s*link\s*:\s*/gi, ' ')
-    .replace(/\s+/g, ' ')
+    .replace(/\r\n/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
   // Drop leftover leading/trailing punctuation separators
   text = text.replace(/^[\s|•\-–—:]+|[\s|•\-–—:]+$/g, '').trim();
@@ -301,6 +315,49 @@ export function statusLabelBn(status: OrderStatus): string {
   }
 }
 
+export const CARD_NETWORKS = [
+  { key: 'Visa', label: 'Visa', sub: 'Credit / Debit' },
+  { key: 'Mastercard', label: 'Mastercard', sub: 'Credit / Debit' },
+  { key: 'AMEX', label: 'AMEX', sub: 'American Express' },
+  { key: 'Nexus', label: 'DBBL Nexus', sub: 'ডাচ্-বাংলা দেশীয়' },
+  { key: 'TakaPay', label: 'TakaPay', sub: 'দেশীয় কার্ড' },
+  { key: 'Q-Cash', label: 'Q-Cash', sub: 'দেশীয় নেটওয়ার্ক' },
+  { key: 'UnionPay', label: 'UnionPay', sub: 'Credit / Debit' },
+  { key: 'Bank', label: 'অন্যান্য', sub: 'দেশীয় ব্যাংক কার্ড' },
+] as const;
+
+export const BD_BANKS = [
+  { code: 'DBBL', label: 'ডাচ্-বাংলা ব্যাংক (DBBL)' },
+  { code: 'BRAC', label: 'ব্র্যাক ব্যাংক (BRAC Bank)' },
+  { code: 'City', label: 'সিটি ব্যাংক (The City Bank)' },
+  { code: 'EBL', label: 'ইস্টার্ন ব্যাংক (EBL)' },
+  { code: 'IBBL', label: 'ইসলামী ব্যাংক বাংলাদেশ (IBBL)' },
+  { code: 'Sonali', label: 'সোনালী ব্যাংক' },
+  { code: 'Rupali', label: 'রূপালী ব্যাংক' },
+  { code: 'Janata', label: 'জনতা ব্যাংক' },
+  { code: 'Agrani', label: 'অগ্রণী ব্যাংক' },
+  { code: 'Pubali', label: 'পূবালী ব্যাংক' },
+  { code: 'Prime', label: 'প্রাইম ব্যাংক' },
+  { code: 'MTB', label: 'মিউচুয়াল ট্রাস্ট ব্যাংক (MTB)' },
+  { code: 'UCB', label: 'ইউনাইটেড কমার্শিয়াল ব্যাংক (UCB)' },
+  { code: 'BankAsia', label: 'ব্যাংক এশিয়া' },
+  { code: 'Trust', label: 'ট্রাস্ট ব্যাংক' },
+  { code: 'Dhaka', label: 'ঢাকা ব্যাংক' },
+  { code: 'Southeast', label: 'সাউথইস্ট ব্যাংক' },
+  { code: 'SCB', label: 'স্ট্যান্ডার্ড চার্টার্ড (SCB)' },
+  { code: 'HSBC', label: 'HSBC বাংলাদেশ' },
+  { code: 'ONE', label: 'ওয়ান ব্যাংক (ONE Bank)' },
+  { code: 'AlArafah', label: 'আল-আরাফাহ ইসলামী ব্যাংক' },
+  { code: 'EXIM', label: 'এক্সিম ব্যাংক' },
+  { code: 'AB', label: 'এবি ব্যাংক (AB Bank)' },
+  { code: 'Premier', label: 'প্রিমিয়ার ব্যাংক' },
+  { code: 'Jamuna', label: 'যমুনা ব্যাংক' },
+  { code: 'NCC', label: 'এনসিসি ব্যাংক (NCC)' },
+  { code: 'Mercantile', label: 'মার্কেন্টাইল ব্যাংক' },
+  { code: 'Modhumoti', label: 'মধুমতি ব্যাংক' },
+  { code: 'Other', label: 'অন্যান্য দেশীয় ব্যাংক' },
+] as const;
+
 export function paymentMethodLabelBn(method: PaymentMethod | string): string {
   switch (method) {
     case 'COD':
@@ -312,7 +369,7 @@ export function paymentMethodLabelBn(method: PaymentMethod | string): string {
     case 'Rocket':
       return 'রকেট (Rocket)';
     case 'Card':
-      return 'কার্ড (Card)';
+      return 'ব্যাংক কার্ড (Visa / দেশীয়)';
     default:
       return String(method);
   }
@@ -357,7 +414,9 @@ export function getDiscountPercent(price: number, originalPrice?: number): numbe
     return 0;
   }
   if (originalPrice <= price || originalPrice <= 0) return 0;
-  return Math.min(99, Math.round(((originalPrice - price) / originalPrice) * 100));
+  const raw = ((originalPrice - price) / originalPrice) * 100;
+  const rounded = Math.round(raw * 10) / 10;
+  return Math.min(99.9, Math.max(0.1, rounded));
 }
 
 export function formatBDT(amount: number): string {

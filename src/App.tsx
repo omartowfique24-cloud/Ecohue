@@ -290,6 +290,10 @@ function StorefrontApp() {
             paymentNumber: String(
               d.paymentNumber || DEFAULT_STORE_SETTINGS.paymentNumber || ''
             ),
+            bankName: String(d.bankName || ''),
+            bankAccountName: String(d.bankAccountName || ''),
+            bankAccountNumber: String(d.bankAccountNumber || ''),
+            bankBranch: String(d.bankBranch || ''),
             forwardEmail: String(d.forwardEmail || ''),
             supplierWhatsapp: String(d.supplierWhatsapp || ''),
             amazonAffiliateTag: String(d.amazonAffiliateTag || ''),
@@ -350,6 +354,10 @@ function StorefrontApp() {
       sourceUrl: data.sourceUrl ? String(data.sourceUrl) : '',
       brandName: data.brandName ? String(data.brandName) : '',
       inStock: Boolean(data.inStock ?? true),
+      stockQty:
+        typeof data.stockQty === 'number' && Number.isFinite(data.stockQty)
+          ? Math.round(data.stockQty)
+          : undefined,
       ownerId: String(data.ownerId || ''),
     };
   };
@@ -695,10 +703,27 @@ function StorefrontApp() {
 
   const handleAddToCart = (product: Product, variant: string) => {
     const key = `${product.id}-${variant}`;
+    const maxQty =
+      typeof product.stockQty === 'number' && Number.isFinite(product.stockQty)
+        ? Math.max(0, Math.round(product.stockQty))
+        : undefined;
+    if (maxQty !== undefined && maxQty <= 0) {
+      showToast('দুঃখিত, এই পণ্যটি বর্তমানে স্টক আউট।');
+      return;
+    }
+    let hitLimit = false;
     setCart((prev) => {
       const existing = prev.find((i) => i.key === key);
       if (existing) {
-        return prev.map((i) => (i.key === key ? { ...i, qty: i.qty + 1 } : i));
+        if (maxQty !== undefined && existing.qty >= maxQty) {
+          hitLimit = true;
+          return prev;
+        }
+        return prev.map((i) =>
+          i.key === key
+            ? { ...i, qty: i.qty + 1, stockQty: maxQty }
+            : i
+        );
       }
       return [
         ...prev,
@@ -712,16 +737,28 @@ function StorefrontApp() {
           imageUrl: product.imageUrl,
           category: product.category,
           sourcePlatform: product.sourcePlatform || 'ecohue',
+          stockQty: maxQty,
         },
       ];
     });
-    showToast(`${product.name} (${variant}) ব্যাগে যুক্ত হয়েছে!`);
+    if (hitLimit) {
+      showToast(`এই পণ্যের সর্বোচ্চ ${maxQty} টি স্টকে আছে।`);
+    } else {
+      showToast(`${product.name} (${variant}) ব্যাগে যুক্ত হয়েছে!`);
+    }
   };
 
   const handleUpdateQty = (key: string, delta: number) => {
     setCart((prev) =>
       prev
-        .map((i) => (i.key === key ? { ...i, qty: i.qty + delta } : i))
+        .map((i) => {
+          if (i.key !== key) return i;
+          const next = i.qty + delta;
+          if (delta > 0 && typeof i.stockQty === 'number' && next > i.stockQty) {
+            return i;
+          }
+          return { ...i, qty: next };
+        })
         .filter((i) => i.qty > 0)
     );
   };

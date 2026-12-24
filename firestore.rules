@@ -76,14 +76,15 @@ service cloud.firestore {
           'name', 'category', 'saleMode', 'price', 'originalPrice', 'description',
           'variants', 'imageUrl', 'galleryUrls', 'galleryImageIds',
           'iconKey', 'sourcePlatform', 'sourceUrl', 'brandName',
-          'inStock', 'ownerId', 'createdAt', 'updatedAt'
+          'inStock', 'stockQty', 'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
         data.category in ['clothing', 'electronics'] &&
         (!('saleMode' in data) || (data.saleMode in ['dropship', 'affiliate'])) &&
         data.price is number && data.price >= 0 && data.price <= 10000000 &&
         (!('originalPrice' in data) || (data.originalPrice is number && data.originalPrice >= 0 && data.originalPrice <= 10000000)) &&
-        data.description is string && data.description.size() <= 600 &&
+        (!('stockQty' in data) || (data.stockQty is number && data.stockQty >= 0 && data.stockQty <= 1000000)) &&
+        data.description is string && data.description.size() <= 5000 &&
         data.variants is list && data.variants.size() >= 1 && data.variants.size() <= 10 &&
         data.variants[0] is string && data.variants[0].size() >= 1 && data.variants[0].size() <= 40 &&
         isValidUrlOrPath(data.imageUrl) &&
@@ -130,6 +131,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'storeName', 'storeTagline', 'logoUrl', 'whatsappNumber',
           'deliveryInsideDhaka', 'deliveryOutsideDhaka', 'paymentNumber',
+          'bankName', 'bankAccountName', 'bankAccountNumber', 'bankBranch',
           'supportPhone', 'supportEmail',
           'forwardEmail', 'supplierWhatsapp', 'amazonAffiliateTag',
           'updatedBy', 'updatedAt'
@@ -142,6 +144,10 @@ service cloud.firestore {
         data.deliveryInsideDhaka is number && data.deliveryInsideDhaka >= 0 && data.deliveryInsideDhaka <= 5000 &&
         data.deliveryOutsideDhaka is number && data.deliveryOutsideDhaka >= 0 && data.deliveryOutsideDhaka <= 5000 &&
         (!('paymentNumber' in data) || (data.paymentNumber is string && data.paymentNumber.size() <= 30)) &&
+        (!('bankName' in data) || (data.bankName is string && data.bankName.size() <= 80)) &&
+        (!('bankAccountName' in data) || (data.bankAccountName is string && data.bankAccountName.size() <= 100)) &&
+        (!('bankAccountNumber' in data) || (data.bankAccountNumber is string && data.bankAccountNumber.size() <= 40)) &&
+        (!('bankBranch' in data) || (data.bankBranch is string && data.bankBranch.size() <= 100)) &&
         (!('supportPhone' in data) || (data.supportPhone is string && data.supportPhone.size() <= 30)) &&
         (!('supportEmail' in data) || (data.supportEmail is string && data.supportEmail.size() <= 200)) &&
         (!('forwardEmail' in data) || (data.forwardEmail is string && data.forwardEmail.size() <= 200)) &&
@@ -237,7 +243,7 @@ service cloud.firestore {
           'name', 'category', 'saleMode', 'price', 'originalPrice', 'description',
           'variants', 'imageUrl', 'galleryUrls', 'galleryImageIds',
           'iconKey', 'sourcePlatform', 'sourceUrl', 'brandName',
-          'inStock', 'updatedAt'
+          'inStock', 'stockQty', 'updatedAt'
         ]);
 
       allow delete: if isAdmin() && isValidId(productId);
@@ -305,6 +311,7 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'storeName', 'storeTagline', 'logoUrl', 'whatsappNumber',
           'deliveryInsideDhaka', 'deliveryOutsideDhaka', 'paymentNumber',
+          'bankName', 'bankAccountName', 'bankAccountNumber', 'bankBranch',
           'supportPhone', 'supportEmail',
           'forwardEmail', 'supplierWhatsapp', 'amazonAffiliateTag',
           'updatedBy', 'updatedAt'

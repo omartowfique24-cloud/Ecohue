@@ -29,7 +29,7 @@
         },
         "description": {
           "type": "string",
-          "maxLength": 600
+          "maxLength": 5000
         },
         "variants": {
           "type": "array"
@@ -65,6 +65,10 @@
         },
         "inStock": {
           "type": "boolean"
+        },
+        "stockQty": {
+          "type": "number",
+          "description": "Optional available stock quantity count displayed on product cards."
         },
         "ownerId": {
           "type": "string",
@@ -153,6 +157,26 @@
           "type": "string",
           "maxLength": 30,
           "description": "Merchant bKash/Nagad/Rocket number displayed on payment checkout."
+        },
+        "bankName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Admin bank name shown for bank/card transfer checkout."
+        },
+        "bankAccountName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Account holder name shown for bank/card transfer checkout."
+        },
+        "bankAccountNumber": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Admin bank account number shown for bank/card transfer checkout."
+        },
+        "bankBranch": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional branch name or routing number."
         },
         "supportPhone": {
           "type": "string",

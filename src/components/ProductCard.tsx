@@ -49,6 +49,23 @@ export function ProductCard({
 
   const isAffiliate = product.saleMode === 'affiliate' && validSourceLink;
   const discountPct = getDiscountPercent(product.price, product.originalPrice);
+  const hasStockCount =
+    typeof product.stockQty === 'number' && Number.isFinite(product.stockQty) && product.stockQty >= 0;
+  const stockCount = hasStockCount ? Math.round(product.stockQty as number) : undefined;
+  const effectiveInStock =
+    product.inStock && (stockCount === undefined || stockCount > 0);
+  const stockLabel = !effectiveInStock
+    ? 'স্টক আউট'
+    : stockCount !== undefined
+    ? stockCount <= 5
+      ? `মাত্র ${stockCount} টি বাকি`
+      : `স্টকে আছে: ${stockCount} টি`
+    : 'স্টকে আছে';
+  const stockToneClass = !effectiveInStock
+    ? 'text-red-600 font-medium'
+    : stockCount !== undefined && stockCount <= 5
+    ? 'text-amber-700 font-semibold'
+    : 'text-emerald-700 font-medium';
   const cleanDescription = sanitizeProductDescription(product.description);
   const hideRedundantDesc =
     !cleanDescription ||
@@ -159,15 +176,7 @@ export function ProductCard({
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 min-w-0">
               <span>{categoryLabelBn(product.category)}</span>
               <span aria-hidden="true">·</span>
-              <span
-                className={
-                  product.inStock
-                    ? 'text-emerald-700 font-medium'
-                    : 'text-red-600 font-medium'
-                }
-              >
-                {product.inStock ? 'স্টকে আছে' : 'স্টক আউট'}
-              </span>
+              <span className={stockToneClass}>{stockLabel}</span>
               {showSource && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -201,7 +210,13 @@ export function ProductCard({
           </div>
 
           <h3 className="text-base font-bold text-slate-900 leading-snug mb-1 line-clamp-2">
-            {product.name}
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(true)}
+              className="text-left hover:text-emerald-700 transition-colors cursor-pointer"
+            >
+              {product.name}
+            </button>
           </h3>
 
           {product.brandName && (
@@ -211,9 +226,20 @@ export function ProductCard({
           )}
 
           {!hideRedundantDesc && (
-            <p className="text-sm text-slate-600 leading-relaxed line-clamp-2 mb-3.5">
-              {cleanDescription}
-            </p>
+            <div className="mb-3.5">
+              <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line line-clamp-3">
+                {cleanDescription}
+              </p>
+              {cleanDescription.length > 90 && (
+                <button
+                  type="button"
+                  onClick={() => setLightboxOpen(true)}
+                  className="mt-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer"
+                >
+                  বিস্তারিত দেখুন
+                </button>
+              )}
+            </div>
           )}
 
           {/* Interactive variant selection buttons */}
@@ -269,16 +295,16 @@ export function ProductCard({
             ) : (
               <button
                 type="button"
-                disabled={!product.inStock}
+                disabled={!effectiveInStock}
                 onClick={() => onAddToCart(product, selectedVariant)}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  product.inStock
+                  effectiveInStock
                     ? 'bg-slate-900 hover:bg-emerald-600 text-white cursor-pointer'
                     : 'bg-slate-100 text-slate-400 cursor-not-allowed'
                 }`}
               >
                 <Plus className="w-4 h-4" />
-                <span>{product.inStock ? 'ব্যাগে যোগ' : 'নেই'}</span>
+                <span>{effectiveInStock ? 'ব্যাগে যোগ' : 'নেই'}</span>
               </button>
             )}
           </div>
@@ -370,15 +396,7 @@ export function ProductCard({
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                   <span>{categoryLabelBn(product.category)}</span>
                   <span aria-hidden="true">·</span>
-                  <span
-                    className={
-                      product.inStock
-                        ? 'text-emerald-700 font-semibold'
-                        : 'text-red-600 font-semibold'
-                    }
-                  >
-                    {product.inStock ? 'স্টকে আছে' : 'স্টক আউট'}
-                  </span>
+                  <span className={stockToneClass}>{stockLabel}</span>
                   {showSource && (
                     <>
                       <span aria-hidden="true">·</span>
@@ -394,7 +412,7 @@ export function ProductCard({
                 </h3>
 
                 {!hideRedundantDesc && (
-                  <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+                  <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line break-words max-h-80 overflow-y-auto pr-1">
                     {cleanDescription}
                   </p>
                 )}
@@ -455,19 +473,19 @@ export function ProductCard({
                   ) : (
                     <button
                       type="button"
-                      disabled={!product.inStock}
+                      disabled={!effectiveInStock}
                       onClick={() => {
                         onAddToCart(product, selectedVariant);
                         setLightboxOpen(false);
                       }}
                       className={`inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg text-sm font-semibold ${
-                        product.inStock
+                        effectiveInStock
                           ? 'bg-slate-900 hover:bg-emerald-600 text-white cursor-pointer'
                           : 'bg-slate-100 text-slate-400 cursor-not-allowed'
                       }`}
                     >
                       <Plus className="w-4 h-4" />
-                      <span>{product.inStock ? 'ব্যাগে যোগ করুন' : 'স্টক আউট'}</span>
+                      <span>{effectiveInStock ? 'ব্যাগে যোগ করুন' : 'স্টক আউট'}</span>
                     </button>
                   )}
                 </div>

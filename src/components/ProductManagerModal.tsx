@@ -2,6 +2,7 @@ import type { User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getCountFromServer,
   getDoc,
@@ -167,6 +168,7 @@ export function ProductManagerModal({
   const [sourceUrl, setSourceUrl] = useState('');
   const [brandName, setBrandName] = useState('');
   const [inStock, setInStock] = useState(true);
+  const [stockQty, setStockQty] = useState('');
   const [savingProduct, setSavingProduct] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [productError, setProductError] = useState('');
@@ -217,6 +219,14 @@ export function ProductManagerModal({
   const [paymentNumber, setPaymentNumber] = useState(
     settings.paymentNumber || ''
   );
+  const [bankName, setBankName] = useState(settings.bankName || '');
+  const [bankAccountName, setBankAccountName] = useState(
+    settings.bankAccountName || ''
+  );
+  const [bankAccountNumber, setBankAccountNumber] = useState(
+    settings.bankAccountNumber || ''
+  );
+  const [bankBranch, setBankBranch] = useState(settings.bankBranch || '');
   const [forwardEmail, setForwardEmail] = useState(settings.forwardEmail || '');
   const [supplierWhatsapp, setSupplierWhatsapp] = useState(
     settings.supplierWhatsapp || ''
@@ -263,6 +273,11 @@ export function ProductManagerModal({
       setSourceUrl(editingProduct.sourceUrl || '');
       setBrandName(editingProduct.brandName || '');
       setInStock(editingProduct.inStock);
+      setStockQty(
+        typeof editingProduct.stockQty === 'number'
+          ? String(editingProduct.stockQty)
+          : ''
+      );
       setCostPrice('');
       setSupplierNote('');
       setGalleryUrlDraft('');
@@ -347,6 +362,7 @@ export function ProductManagerModal({
       setSourceUrl('');
       setBrandName('');
       setInStock(true);
+      setStockQty('');
       setProductError('');
     }
   }, [open, editingProduct, isAdmin, initialTab]);
@@ -366,6 +382,10 @@ export function ProductManagerModal({
     setSupportPhone(settings.supportPhone || '');
     setSupportEmail(settings.supportEmail || '');
     setPaymentNumber(settings.paymentNumber || '');
+    setBankName(settings.bankName || '');
+    setBankAccountName(settings.bankAccountName || '');
+    setBankAccountNumber(settings.bankAccountNumber || '');
+    setBankBranch(settings.bankBranch || '');
     setForwardEmail(settings.forwardEmail || '');
     setSupplierWhatsapp(settings.supplierWhatsapp || '');
     setAmazonAffiliateTag(settings.amazonAffiliateTag || '');
@@ -622,6 +642,8 @@ export function ProductManagerModal({
     const parsedOriginalPrice =
       originalPrice.trim() === '' ? 0 : Number(originalPrice);
     const parsedCost = costPrice.trim() === '' ? 0 : Number(costPrice);
+    const hasStockQtyInput = stockQty.trim() !== '';
+    const parsedStockQty = hasStockQtyInput ? Number(stockQty) : 0;
     const cleanNote = supplierNote.trim().slice(0, 400);
     const cleanDesc = sanitizeProductDescription(description);
     const cleanImageUrl = uploadedImageData ? '' : imageUrl.trim();
@@ -659,6 +681,15 @@ export function ProductManagerModal({
       parsedCost > LIMITS.PRODUCT_PRICE_MAX
     ) {
       setProductError('সঠিক সাপ্লায়ার কেনা দাম লিখুন।');
+      return;
+    }
+    if (
+      hasStockQtyInput &&
+      (!Number.isFinite(parsedStockQty) ||
+        parsedStockQty < 0 ||
+        parsedStockQty > LIMITS.STOCK_QTY_MAX)
+    ) {
+      setProductError('সঠিক স্টকের পরিমাণ লিখুন (০ থেকে ১০,০০,০০০) অথবা ফাঁকা রাখুন।');
       return;
     }
     if (parsedVariants.length === 0) {
@@ -730,6 +761,9 @@ export function ProductManagerModal({
 
       const safeOriginalPrice =
         parsedOriginalPrice > parsedPrice ? Math.round(parsedOriginalPrice) : 0;
+      const safeStockQty = hasStockQtyInput ? Math.round(parsedStockQty) : undefined;
+      const effectiveInStock =
+        safeStockQty !== undefined && safeStockQty === 0 ? false : inStock;
 
       if (editingProduct && !editingProduct.isStarterPreview) {
         await updateDoc(doc(db, 'products', targetId), {
@@ -747,11 +781,12 @@ export function ProductManagerModal({
           sourcePlatform,
           sourceUrl: cleanSourceUrl,
           brandName: cleanBrandName,
-          inStock,
+          inStock: effectiveInStock,
+          stockQty: safeStockQty !== undefined ? safeStockQty : deleteField(),
           updatedAt: serverTimestamp(),
         });
       } else {
-        await setDoc(doc(db, 'products', targetId), {
+        const newProductDoc: Record<string, unknown> = {
           name: cleanName,
           category,
           saleMode,
@@ -766,11 +801,15 @@ export function ProductManagerModal({
           sourcePlatform,
           sourceUrl: cleanSourceUrl,
           brandName: cleanBrandName,
-          inStock,
+          inStock: effectiveInStock,
           ownerId: user.uid,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (safeStockQty !== undefined) {
+          newProductDoc.stockQty = safeStockQty;
+        }
+        await setDoc(doc(db, 'products', targetId), newProductDoc);
       }
 
       // Save or clear uploaded cover photo in /productImages/{targetId}
@@ -1210,6 +1249,14 @@ export function ProductManagerModal({
       .trim()
       .slice(0, LIMITS.SUPPORT_EMAIL_MAX);
     const cleanPayNum = paymentNumber.trim().slice(0, LIMITS.PAYMENT_NUMBER_MAX);
+    const cleanBankName = bankName.trim().slice(0, LIMITS.BANK_NAME_MAX);
+    const cleanBankHolder = bankAccountName
+      .trim()
+      .slice(0, LIMITS.BANK_HOLDER_MAX);
+    const cleanBankNumber = bankAccountNumber
+      .trim()
+      .slice(0, LIMITS.BANK_ACCOUNT_MAX);
+    const cleanBankBranch = bankBranch.trim().slice(0, LIMITS.BANK_BRANCH_MAX);
     const cleanForwardEmail = forwardEmail.trim().slice(0, LIMITS.FORWARD_EMAIL_MAX);
     const cleanSupplierWa = supplierWhatsapp.replace(/[^0-9]/g, '');
     const cleanAmazonTag = amazonAffiliateTag
@@ -1277,6 +1324,10 @@ export function ProductManagerModal({
         deliveryInsideDhaka: Math.round(feeIn),
         deliveryOutsideDhaka: Math.round(feeOut),
         paymentNumber: cleanPayNum,
+        bankName: cleanBankName,
+        bankAccountName: cleanBankHolder,
+        bankAccountNumber: cleanBankNumber,
+        bankBranch: cleanBankBranch,
         forwardEmail: cleanForwardEmail,
         supplierWhatsapp: cleanSupplierWa,
         amazonAffiliateTag: cleanAmazonTag,
@@ -1829,15 +1880,16 @@ export function ProductManagerModal({
                         </label>
                         <input
                           type="number"
+                          step="any"
                           min={0}
-                          max={99}
+                          max={99.99}
                           value={discountPercentInput}
                           onChange={(e) => {
                             const nextPctStr = e.target.value;
                             setDiscountPercentInput(nextPctStr);
                             if (nextPctStr.trim() === '') return;
                             const pctNum = Number(nextPctStr);
-                            if (!Number.isFinite(pctNum) || pctNum < 1 || pctNum > 99) return;
+                            if (!Number.isFinite(pctNum) || pctNum <= 0 || pctNum >= 100) return;
                             const oNum = Number(originalPrice);
                             const pNum = Number(price);
                             if (Number.isFinite(oNum) && oNum > 0) {
@@ -1848,7 +1900,7 @@ export function ProductManagerModal({
                               );
                             }
                           }}
-                          placeholder="যেমন: 47"
+                          placeholder="যেমন: 46.5"
                           className="w-full px-3 py-2 text-sm bg-white border border-rose-200 rounded-lg tabular-nums"
                         />
                       </div>
@@ -1965,11 +2017,16 @@ export function ProductManagerModal({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      পণ্যের বিবরণ
-                    </label>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        পণ্যের বিবরণ
+                      </label>
+                      <span className="text-[11px] text-slate-500 tabular-nums">
+                        {description.length}/{LIMITS.PRODUCT_DESC_MAX}
+                      </span>
+                    </div>
                     <textarea
-                      rows={2}
+                      rows={5}
                       maxLength={LIMITS.PRODUCT_DESC_MAX}
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
@@ -1977,8 +2034,8 @@ export function ProductManagerModal({
                         const cleaned = sanitizeProductDescription(e.target.value);
                         if (cleaned !== e.target.value) setDescription(cleaned);
                       }}
-                      placeholder="পণ্যের ফিচার, কোয়ালিটি বা ডেলিভারি সময় লিখুন..."
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                      placeholder="পণ্যের ফিচার, কোয়ালিটি বা ডেলিভারি সময় বিস্তারিত লিখুন..."
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg resize-y"
                     />
                   </div>
 
@@ -2173,6 +2230,35 @@ export function ProductManagerModal({
                           />
                           <span>স্টকে আছে</span>
                         </label>
+                      </div>
+
+                      <div className="pt-2 flex flex-wrap items-center gap-3">
+                        <div className="flex-1 min-w-[180px]">
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">
+                            স্টকে কয়টি পণ্য আছে (সংখ্যা — ঐচ্ছিক)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={LIMITS.STOCK_QTY_MAX}
+                            step={1}
+                            value={stockQty}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setStockQty(v);
+                              if (v.trim() === '') return;
+                              const num = Number(v);
+                              if (Number.isFinite(num)) {
+                                setInStock(num > 0);
+                              }
+                            }}
+                            placeholder="যেমন: 10 (ফাঁকা রাখলে সংখ্যা দেখাবে না)"
+                            className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg tabular-nums"
+                          />
+                        </div>
+                        <p className="text-[11px] text-slate-500 max-w-xs">
+                          যেমন <strong>10</strong> লিখলে কার্ডে <strong>&ldquo;স্টকে আছে: 10 টি&rdquo;</strong> দেখাবে, আর <strong>0</strong> লিখলে <strong>&ldquo;স্টক আউট&rdquo;</strong> হয়ে যাবে।
+                        </p>
                       </div>
                     </div>
 
@@ -3073,7 +3159,7 @@ export function ProductManagerModal({
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      পেমেন্ট নম্বর (bKash / Nagad / Rocket)
+                      পেমেন্ট নম্বর (bKash / Nagad / Rocket / ব্যাংক কার্ড)
                     </label>
                     <input
                       type="text"
@@ -3083,6 +3169,71 @@ export function ProductManagerModal({
                       placeholder="01XXXXXXXXX"
                       className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums"
                     />
+                  </div>
+
+                  {/* Admin Bank Account Details (Shown on Card / Bank Transfer Checkout) */}
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                    <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                      <CreditCard className="w-4 h-4 text-emerald-700" />
+                      <span>আপনার ব্যাংক অ্যাকাউন্ট (কার্ড / ব্যাংক পেমেন্টে দেখাবে)</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          ব্যাংকের নাম
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={LIMITS.BANK_NAME_MAX}
+                          value={bankName}
+                          onChange={(e) => setBankName(e.target.value)}
+                          placeholder="যেমন: Dutch-Bangla Bank (DBBL)"
+                          className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          অ্যাকাউন্টের নাম (Account Holder)
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={LIMITS.BANK_HOLDER_MAX}
+                          value={bankAccountName}
+                          onChange={(e) => setBankAccountName(e.target.value)}
+                          placeholder="যেমন: Ecohue / আপনার নাম"
+                          className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          ব্যাংক অ্যাকাউন্ট নম্বর
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={LIMITS.BANK_ACCOUNT_MAX}
+                          value={bankAccountNumber}
+                          onChange={(e) => setBankAccountNumber(e.target.value)}
+                          placeholder="যেমন: 123.105.0045678"
+                          className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg font-mono tabular-nums"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          শাখা ও রাউটিং নম্বর (ঐচ্ছিক)
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={LIMITS.BANK_BRANCH_MAX}
+                          value={bankBranch}
+                          onChange={(e) => setBankBranch(e.target.value)}
+                          placeholder="যেমন: Mirpur Branch · Routing 090..."
+                          className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                        />
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-slate-600 leading-relaxed">
+                      ক্রেতা কার্ড/ব্যাংক ট্রান্সফার অপশন বেছে নিলে এই অ্যাকাউন্ট নম্বরটি দেখবেন। সরাসরি অটোমেটিক কার্ড চার্জিং (Visa/Mastercard/TakaPay) করতে আপনার এই ব্যাংক অ্যাকাউন্টের সাথে যুক্ত <strong>SSLCommerz / aamarPay</strong> মার্চেন্ট গেটওয়ে লাগবে।
+                    </p>
                   </div>
 
                   {/* Customer Care Contact Info (Shown in Storefront Footer) */}
