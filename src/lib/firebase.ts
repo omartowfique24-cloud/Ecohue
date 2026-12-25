@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, OAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -8,6 +8,9 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+export const appleProvider = new OAuthProvider('apple.com');
+appleProvider.addScope('email');
+appleProvider.addScope('name');
 
 export const ADMIN_EMAIL = 'omartowfique24@gmail.com';
 
@@ -46,7 +49,7 @@ export function formatAuthErrorBn(err: unknown): {
       return {
         code,
         message:
-          'Firebase Console-এ এই লগ ইন পদ্ধতিটি চালু নেই। Authentication → Sign-in method থেকে Google এবং Email/Password চালু করুন।',
+          'Firebase Console-এ এই লগ ইন পদ্ধতিটি চালু নেই। Authentication → Sign-in method থেকে Google, Apple এবং Email/Password চালু করুন।',
       };
     case 'auth/email-already-in-use':
       return {

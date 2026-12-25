@@ -17,6 +17,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   bankBranch: '',
   supportPhone: '',
   supportEmail: '',
+  facebookPageUrl: '',
   forwardEmail: '',
   supplierWhatsapp: '',
   amazonAffiliateTag: '',

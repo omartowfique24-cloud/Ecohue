@@ -59,6 +59,7 @@ import { WomensBoutiqueSection } from './components/WomensBoutiqueSection';
 import { DEFAULT_STORE_SETTINGS, STARTER_PRODUCTS } from './data/starterProducts';
 import {
   ADMIN_EMAIL,
+  appleProvider,
   auth,
   db,
   formatAuthErrorBn,
@@ -69,6 +70,7 @@ import {
 import {
   formatOrderRef,
   isValidEmail,
+  isValidFacebookUrl,
   isWomensClothing,
   type CartItem,
   type CategoryFilter,
@@ -153,6 +155,7 @@ function StorefrontApp() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+  const [signingInApple, setSigningInApple] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('login');
@@ -312,6 +315,7 @@ function StorefrontApp() {
             amazonAffiliateTag: String(d.amazonAffiliateTag || ''),
             supportPhone: String(d.supportPhone || ''),
             supportEmail: String(d.supportEmail || ''),
+            facebookPageUrl: String(d.facebookPageUrl || ''),
           };
           setSettings(loaded);
           syncHeadBranding({
@@ -716,7 +720,7 @@ function StorefrontApp() {
   };
 
   const handleGoogleSignIn = async (): Promise<boolean> => {
-    if (signingIn) return false;
+    if (signingIn || signingInApple) return false;
     setSigningIn(true);
     setAuthError('');
     try {
@@ -735,6 +739,30 @@ function StorefrontApp() {
       return false;
     } finally {
       setSigningIn(false);
+    }
+  };
+
+  const handleAppleSignIn = async (): Promise<boolean> => {
+    if (signingIn || signingInApple) return false;
+    setSigningInApple(true);
+    setAuthError('');
+    try {
+      const result = await signInWithPopup(auth, appleProvider);
+      const email = result.user.email || '';
+      showToast(
+        email ? `${email} (Apple) দিয়ে লগ ইন হয়েছে!` : 'Apple অ্যাকাউন্টে লগ ইন হয়েছে!'
+      );
+      return true;
+    } catch (err) {
+      const formatted = formatAuthErrorBn(err);
+      if (!formatted.ignore) {
+        console.error('Apple sign-in failed:', formatted.code);
+        setAuthError(formatted.message);
+        showToast(formatted.message);
+      }
+      return false;
+    } finally {
+      setSigningInApple(false);
     }
   };
 
@@ -892,6 +920,7 @@ function StorefrontApp() {
         logoUrl={effectiveSettings.logoUrl}
         cartCount={cartCount}
         activeCategory={activeCategory}
+        products={displayedCatalog}
         isAdmin={isAdmin}
         isSignedIn={Boolean(user)}
         cancelAlerts={cancelAlerts}
@@ -900,6 +929,15 @@ function StorefrontApp() {
         onViewCancelledOrder={handleViewCancelledOrder}
         onMarkAllAlertsRead={handleMarkAllAlertsRead}
         onSelectCategory={setActiveCategory}
+        onSelectProduct={(p) => setScannedProduct(p)}
+        onFocusSearch={() => {
+          document
+            .getElementById('catalog-search-input')
+            ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          window.setTimeout(() => {
+            document.getElementById('catalog-search-input')?.focus();
+          }, 350);
+        }}
         onOpenCart={() => setCartOpen(true)}
         onOpenAdmin={() => {
           setOrderInitialFilter('');
@@ -917,7 +955,7 @@ function StorefrontApp() {
       {isAdmin && cancelAlerts.length > 0 && (
         <div
           role="alert"
-          className="bg-red-600 text-white px-4 py-2.5 text-xs sm:text-sm"
+          className="relative z-30 bg-red-600 text-white px-4 pt-18 pb-2.5 text-xs sm:text-sm"
         >
           <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-semibold min-w-0">
@@ -954,6 +992,15 @@ function StorefrontApp() {
           logoUrl={effectiveSettings.logoUrl}
           deliveryInsideDhaka={effectiveSettings.deliveryInsideDhaka}
           deliveryOutsideDhaka={effectiveSettings.deliveryOutsideDhaka}
+          featuredProduct={
+            displayedCatalog.find((p) => p.category === 'electronics') ||
+            displayedCatalog[0] ||
+            null
+          }
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          onSelectProduct={(p) => setScannedProduct(p)}
+          onOpenQr={() => openQrModal('shop')}
           isAdmin={isAdmin}
           onOpenAdmin={openAdminPanel}
         />
@@ -1069,11 +1116,12 @@ function StorefrontApp() {
               <div className="relative w-full lg:max-w-xs">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  id="catalog-search-input"
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="পোশাক, ইলেকট্রনিক্স বা ব্র্যান্ড খুঁজুন..."
-                  className="w-full pl-10 pr-4 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600"
+                  className="w-full pl-10 pr-4 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0066ff]/25 focus:border-[#0066ff]"
                 />
               </div>
             </div>
@@ -1332,12 +1380,31 @@ function StorefrontApp() {
                           <span>{cleanEmail}</span>
                         </a>
                       )}
+                      {effectiveSettings.facebookPageUrl &&
+                        isValidFacebookUrl(effectiveSettings.facebookPageUrl) && (
+                          <a
+                            href={effectiveSettings.facebookPageUrl.trim()}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1877f2] hover:bg-[#166fe5] text-xs font-semibold text-white transition-colors"
+                          >
+                            <svg
+                              className="w-3.5 h-3.5 fill-current shrink-0"
+                              viewBox="0 0 24 24"
+                              aria-hidden="true"
+                            >
+                              <path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.99 3.66 9.12 8.44 9.88v-6.99H7.9v-2.89h2.54V9.8c0-2.51 1.49-3.89 3.78-3.89 1.09 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56v1.87h2.78l-.44 2.89h-2.34v6.99C18.34 21.12 22 16.99 22 12z" />
+                            </svg>
+                            <span>Facebook পেজ</span>
+                          </a>
+                        )}
                     </>
                   );
                 })()}
               </div>
-              {!effectiveSettings.supportEmail &&
-                !effectiveSettings.supportPhone &&
+              {(!effectiveSettings.supportEmail ||
+                !effectiveSettings.supportPhone ||
+                !effectiveSettings.facebookPageUrl) &&
                 isAdmin && (
                   <button
                     type="button"
@@ -1348,7 +1415,7 @@ function StorefrontApp() {
                     }}
                     className="text-[11px] text-emerald-300 hover:underline cursor-pointer"
                   >
-                    + অ্যাডমিন সেটিংস থেকে ফোন ও ইমেইল যোগ করুন
+                    + অ্যাডমিন সেটিংস থেকে ফোন, ইমেইল ও Facebook পেজ যোগ করুন
                   </button>
                 )}
             </div>
@@ -1458,12 +1525,14 @@ function StorefrontApp() {
         storeName={effectiveSettings.storeName}
         logoUrl={effectiveSettings.logoUrl}
         signingInGoogle={signingIn}
+        signingInApple={signingInApple}
         externalError={authError}
         onClose={() => {
           setAuthModalOpen(false);
           setAuthError('');
         }}
         onGoogleSignIn={handleGoogleSignIn}
+        onAppleSignIn={handleAppleSignIn}
         onEmailAuthSuccess={(msg) => showToast(msg)}
       />
 

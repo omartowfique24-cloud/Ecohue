@@ -95,15 +95,15 @@ export function ProductCard({
 
   return (
     <>
-      <article className="group bg-white border border-slate-200/80 rounded-2xl overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-900/5">
-        {/* Uniform 4:3 product image container — clickable gallery */}
-        <div className="relative aspect-[4/3] w-full overflow-hidden bg-white border-b border-slate-100">
+      <article className="group bg-white border border-slate-200/70 rounded-2xl overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-slate-900/6">
+        {/* Uniform 4:3 soft studio image container — clickable gallery */}
+        <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#f3f4f6]">
           <button
             type="button"
             onClick={() => {
               if (uniqueImages.length > 0) setLightboxOpen(true);
             }}
-            className="w-full h-full block cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-inset"
+            className="w-full h-full block cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0066ff] focus-visible:ring-inset p-3"
             aria-label={`${product.name} ছবি বড় করে দেখুন`}
           >
             <ProductVisual
@@ -115,8 +115,8 @@ export function ProductCard({
           </button>
 
           {discountPct > 0 && (
-            <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-red-600 text-white text-[11px] font-bold shadow-sm tabular-nums pointer-events-none">
-              -{discountPct}% ছাড়
+            <span className="absolute top-0 left-0 px-3 py-1.5 rounded-br-lg bg-[#0066ff] text-white text-[11px] font-bold tracking-wide shadow-xs tabular-nums pointer-events-none">
+              {discountPct}% ছাড়
             </span>
           )}
 
@@ -267,7 +267,7 @@ export function ProductCard({
           <div className="mt-auto pt-3.5 border-t border-slate-100 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-baseline gap-1.5 leading-tight">
-                <span className="text-lg font-bold text-emerald-700 tabular-nums">
+                <span className="text-lg font-bold text-slate-900 tabular-nums">
                   {formatBDT(product.price)}
                 </span>
                 {discountPct > 0 && product.originalPrice && (
@@ -299,7 +299,7 @@ export function ProductCard({
                 onClick={() => onAddToCart(product, selectedVariant)}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   effectiveInStock
-                    ? 'bg-slate-900 hover:bg-emerald-600 text-white cursor-pointer'
+                    ? 'bg-slate-900 hover:bg-[#0066ff] text-white cursor-pointer'
                     : 'bg-slate-100 text-slate-400 cursor-not-allowed'
                 }`}
               >

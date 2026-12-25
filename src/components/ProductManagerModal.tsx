@@ -61,6 +61,7 @@ import {
   getDiscountPercent,
   isValidEmail,
   isValidExternalUrl,
+  isValidFacebookUrl,
   isValidUrlOrPath,
   LIMITS,
   normalizeBdPhoneForWa,
@@ -222,6 +223,9 @@ export function ProductManagerModal({
   const [whatsappNumber, setWhatsappNumber] = useState(settings.whatsappNumber);
   const [supportPhone, setSupportPhone] = useState(settings.supportPhone || '');
   const [supportEmail, setSupportEmail] = useState(settings.supportEmail || '');
+  const [facebookPageUrl, setFacebookPageUrl] = useState(
+    settings.facebookPageUrl || ''
+  );
   const [paymentNumber, setPaymentNumber] = useState(
     settings.paymentNumber || ''
   );
@@ -387,6 +391,7 @@ export function ProductManagerModal({
     setWhatsappNumber(settings.whatsappNumber);
     setSupportPhone(settings.supportPhone || '');
     setSupportEmail(settings.supportEmail || '');
+    setFacebookPageUrl(settings.facebookPageUrl || '');
     setPaymentNumber(settings.paymentNumber || '');
     setBankName(settings.bankName || '');
     setBankAccountName(settings.bankAccountName || '');
@@ -1273,6 +1278,9 @@ export function ProductManagerModal({
     const cleanSupportEmail = supportEmail
       .trim()
       .slice(0, LIMITS.SUPPORT_EMAIL_MAX);
+    const cleanFacebookUrl = facebookPageUrl
+      .trim()
+      .slice(0, LIMITS.FACEBOOK_URL_MAX);
     const cleanPayNum = paymentNumber.trim().slice(0, LIMITS.PAYMENT_NUMBER_MAX);
     const cleanBankName = bankName.trim().slice(0, LIMITS.BANK_NAME_MAX);
     const cleanBankHolder = bankAccountName
@@ -1325,6 +1333,12 @@ export function ProductManagerModal({
       setSettingsError('সঠিক কাস্টমার কেয়ার ইমেইল লিখুন অথবা ফাঁকা রাখুন।');
       return;
     }
+    if (cleanFacebookUrl && !isValidFacebookUrl(cleanFacebookUrl)) {
+      setSettingsError(
+        'সঠিক Facebook পেজ লিংক লিখুন (https://facebook.com/... অথবা https://fb.com/...) অথবা ফাঁকা রাখুন।'
+      );
+      return;
+    }
     if (
       !Number.isFinite(feeIn) ||
       feeIn < 0 ||
@@ -1346,6 +1360,7 @@ export function ProductManagerModal({
         whatsappNumber: cleanWa,
         supportPhone: cleanSupportPhone,
         supportEmail: cleanSupportEmail,
+        facebookPageUrl: cleanFacebookUrl,
         deliveryInsideDhaka: Math.round(feeIn),
         deliveryOutsideDhaka: Math.round(feeOut),
         paymentNumber: cleanPayNum,
@@ -3323,9 +3338,22 @@ export function ProductManagerModal({
                           className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
                         />
                       </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          Facebook পেজ লিংক (ঐচ্ছিক)
+                        </label>
+                        <input
+                          type="url"
+                          maxLength={LIMITS.FACEBOOK_URL_MAX}
+                          value={facebookPageUrl}
+                          onChange={(e) => setFacebookPageUrl(e.target.value)}
+                          placeholder="https://facebook.com/yourpage"
+                          className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                        />
+                      </div>
                     </div>
                     <p className="text-[11px] text-slate-600">
-                      উপরের <span className="font-semibold">WhatsApp নম্বর</span>-টিই কাস্টমার কেয়ারের WhatsApp চ্যাট বাটনে ব্যবহৃত হবে।
+                      উপরের <span className="font-semibold">WhatsApp নম্বর</span>-টিই WhatsApp চ্যাট বাটনে এবং <span className="font-semibold">Facebook পেজ</span>-এর লিংকটি ওয়েবসাইটের ফুটারে যুক্ত হবে।
                     </p>
                   </div>
 

@@ -56,6 +56,7 @@ export interface StoreSettings {
   bankBranch?: string;
   supportPhone?: string;
   supportEmail?: string;
+  facebookPageUrl?: string;
   forwardEmail?: string;
   supplierWhatsapp?: string;
   amazonAffiliateTag?: string;
@@ -136,6 +137,7 @@ export const LIMITS = {
   BANK_BRANCH_MAX: 100,
   SUPPORT_PHONE_MAX: 30,
   SUPPORT_EMAIL_MAX: 200,
+  FACEBOOK_URL_MAX: 300,
   FORWARD_EMAIL_MAX: 200,
   SUPPLIER_WA_MAX: 20,
   AFFILIATE_TAG_MAX: 60,
@@ -321,6 +323,30 @@ export function isValidExternalUrl(val: string, maxLen: number = LIMITS.URL_MAX)
     if (!parsed.hostname) return false;
     if (parsed.username || parsed.password) return false;
     return true;
+  } catch {
+    return false;
+  }
+}
+
+export function isValidFacebookUrl(val: string): boolean {
+  const trimmed = val.trim();
+  if (trimmed.length === 0) return true;
+  if (trimmed.length > LIMITS.FACEBOOK_URL_MAX) return false;
+  if (/[\s<>"'\\]/.test(trimmed)) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'facebook.com' ||
+      host === 'www.facebook.com' ||
+      host === 'm.facebook.com' ||
+      host === 'web.facebook.com' ||
+      host === 'fb.com' ||
+      host === 'www.fb.com' ||
+      host === 'fb.me'
+    );
   } catch {
     return false;
   }

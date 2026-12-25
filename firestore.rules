@@ -67,6 +67,13 @@ service cloud.firestore {
       );
     }
 
+    function isValidFacebookUrl(val) {
+      return val is string && val.size() <= 300 && (
+        val.size() == 0 ||
+        val.matches('^https://(www\\.|m\\.|web\\.)?(facebook\\.com|fb\\.com|fb\\.me)(/[^\\s<>"\'\\\\]*)?$')
+      );
+    }
+
     function isValidVariantAt(list, idx) {
       return list.size() <= idx || (list[idx] is string && list[idx].size() >= 1 && list[idx].size() <= 40);
     }
@@ -161,7 +168,7 @@ service cloud.firestore {
           'storeName', 'storeTagline', 'logoUrl', 'whatsappNumber',
           'deliveryInsideDhaka', 'deliveryOutsideDhaka', 'paymentNumber',
           'bankName', 'bankAccountName', 'bankAccountNumber', 'bankBranch',
-          'supportPhone', 'supportEmail',
+          'supportPhone', 'supportEmail', 'facebookPageUrl',
           'forwardEmail', 'supplierWhatsapp', 'amazonAffiliateTag',
           'updatedBy', 'updatedAt'
         ]) &&
@@ -179,6 +186,7 @@ service cloud.firestore {
         (!('bankBranch' in data) || (data.bankBranch is string && data.bankBranch.size() <= 100)) &&
         (!('supportPhone' in data) || isValidPhoneString(data.supportPhone, 0, 30)) &&
         (!('supportEmail' in data) || (data.supportEmail is string && (data.supportEmail.size() == 0 || isValidEmail(data.supportEmail)))) &&
+        (!('facebookPageUrl' in data) || isValidFacebookUrl(data.facebookPageUrl)) &&
         (!('forwardEmail' in data) || (data.forwardEmail is string && (data.forwardEmail.size() == 0 || isValidEmail(data.forwardEmail)))) &&
         (!('supplierWhatsapp' in data) || (data.supplierWhatsapp is string && data.supplierWhatsapp.size() <= 20 && (data.supplierWhatsapp.size() == 0 || data.supplierWhatsapp.matches('^[0-9]+$')))) &&
         (!('amazonAffiliateTag' in data) || (data.amazonAffiliateTag is string && data.amazonAffiliateTag.size() <= 60)) &&
@@ -347,7 +355,7 @@ service cloud.firestore {
           'storeName', 'storeTagline', 'logoUrl', 'whatsappNumber',
           'deliveryInsideDhaka', 'deliveryOutsideDhaka', 'paymentNumber',
           'bankName', 'bankAccountName', 'bankAccountNumber', 'bankBranch',
-          'supportPhone', 'supportEmail',
+          'supportPhone', 'supportEmail', 'facebookPageUrl',
           'forwardEmail', 'supplierWhatsapp', 'amazonAffiliateTag',
           'updatedBy', 'updatedAt'
         ]);
