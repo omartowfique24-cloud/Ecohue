@@ -1,4 +1,4 @@
-import { Bell, Menu, ShoppingBag, X } from 'lucide-react';
+import { Bell, Menu, QrCode, ShoppingBag, X } from 'lucide-react';
 import { useState } from 'react';
 import { formatBDT, formatOrderRef, type CategoryFilter } from '../lib/types';
 
@@ -27,6 +27,7 @@ interface HeaderProps {
   onOpenAdmin: () => void;
   onOpenOrders: () => void;
   onOpenStudio: () => void;
+  onOpenQr?: () => void;
   onSignIn: () => void;
 }
 
@@ -47,6 +48,7 @@ export function Header({
   onOpenAdmin,
   onOpenOrders,
   onOpenStudio,
+  onOpenQr,
   onSignIn,
 }: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -270,6 +272,18 @@ export function Header({
             </div>
           )}
 
+          {onOpenQr && (
+            <button
+              type="button"
+              onClick={onOpenQr}
+              className="inline-flex items-center justify-center w-10 h-10 rounded-lg border border-slate-200 bg-white text-slate-700 hover:border-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer shrink-0"
+              aria-label="দোকানের QR ও স্ক্যানার"
+              title="দোকানের QR ও স্ক্যানার"
+            >
+              <QrCode className="w-4 h-4" />
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onOpenCart}
@@ -340,6 +354,19 @@ export function Header({
           >
             {isSignedIn ? 'আমার অর্ডারসমূহ' : 'সাইন আপ / লগ ইন'}
           </button>
+          {onOpenQr && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenQr();
+              }}
+              className="text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-emerald-700 hover:bg-emerald-50 cursor-pointer flex items-center gap-2"
+            >
+              <QrCode className="w-4 h-4" />
+              <span>দোকানের QR ও স্ক্যানার</span>
+            </button>
+          )}
           {isAdmin && (
             <>
               <button

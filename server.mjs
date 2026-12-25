@@ -41,7 +41,7 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader(
     'Permissions-Policy',
-    'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()'
+    'camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()'
   );
   res.setHeader('X-DNS-Prefetch-Control', 'off');
   // Required so Firebase Google Sign-In popup can communicate back safely

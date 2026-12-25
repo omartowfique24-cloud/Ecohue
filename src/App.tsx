@@ -31,6 +31,7 @@ import {
   MessageCircle,
   Phone,
   Plus,
+  QrCode,
   Search,
   Shirt,
   ShoppingBag,
@@ -46,11 +47,13 @@ import { Header, type CancelAlertItem } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ProductCard } from './components/ProductCard';
+import { ProductDetailModal } from './components/ProductDetailModal';
 import {
   ProductManagerModal,
   type ManagerTab,
 } from './components/ProductManagerModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { QrStudioModal, type QrStudioTab } from './components/QrStudioModal';
 import { SvgLayerStudioModal } from './components/SvgLayerStudioModal';
 import { WomensBoutiqueSection } from './components/WomensBoutiqueSection';
 import { DEFAULT_STORE_SETTINGS, STARTER_PRODUCTS } from './data/starterProducts';
@@ -70,6 +73,7 @@ import {
   type CartItem,
   type CategoryFilter,
   type IconKey,
+  type OrderRecord,
   type Product,
   type SaleMode,
   type SourceFilter,
@@ -179,6 +183,11 @@ function StorefrontApp() {
   const [orderInitialFilter, setOrderInitialFilter] = useState('');
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [studioOpen, setStudioOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [qrTab, setQrTab] = useState<QrStudioTab>('shop');
+  const [qrOrder, setQrOrder] = useState<OrderRecord | null>(null);
+  const [scannedProduct, setScannedProduct] = useState<Product | null>(null);
+  const deepLinkHandledRef = useRef(false);
 
   const [toastMsg, setToastMsg] = useState('');
 
@@ -609,6 +618,51 @@ function StorefrontApp() {
     });
   }, [cloudProducts, customImages]);
 
+  const openQrModal = useCallback(
+    (tab: QrStudioTab = 'shop', order: OrderRecord | null = null) => {
+      setQrTab(tab);
+      setQrOrder(order);
+      setQrOpen(true);
+    },
+    []
+  );
+
+  // Handle QR deep-links: ?product=<id> or ?order=<ref>
+  useEffect(() => {
+    if (loadingProducts || deepLinkHandledRef.current) return;
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const productParam = params.get('product')?.trim();
+    const orderParam = params.get('order')?.trim();
+    if (!productParam && !orderParam) return;
+    deepLinkHandledRef.current = true;
+
+    if (productParam && /^[a-zA-Z0-9_-]{1,128}$/.test(productParam)) {
+      const match = displayedCatalog.find((p) => p.id === productParam);
+      if (match) {
+        setScannedProduct(match);
+        showToast(`স্ক্যানকৃত পণ্য খোলা হয়েছে: ${match.name}`);
+      } else {
+        showToast('এই QR কোডের পণ্যটি পাওয়া যায়নি।');
+      }
+    } else if (orderParam) {
+      const cleanRef = orderParam.replace(/[^a-zA-Z0-9#-]/g, '').slice(0, 40);
+      if (cleanRef) {
+        setOrderInitialFilter(cleanRef);
+        setEditingProduct(null);
+        setManagerTab('orders');
+        setManagerOpen(true);
+      }
+    }
+
+    try {
+      const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+      window.history.replaceState({}, '', cleanUrl);
+    } catch {
+      // Ignore history errors
+    }
+  }, [loadingProducts, displayedCatalog, showToast]);
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return displayedCatalog.filter((p) => {
@@ -856,6 +910,7 @@ function StorefrontApp() {
           openOrdersPanel();
         }}
         onOpenStudio={() => setStudioOpen(true)}
+        onOpenQr={() => openQrModal('shop')}
         onSignIn={() => openAuthModal('login')}
       />
 
@@ -1308,6 +1363,14 @@ function StorefrontApp() {
               >
                 {user ? 'আমার অর্ডার' : 'সাইন আপ / লগ ইন'}
               </button>
+              <button
+                type="button"
+                onClick={() => openQrModal('shop')}
+                className="inline-flex items-center gap-1.5 text-emerald-300 hover:text-white transition-colors cursor-pointer"
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                <span>দোকানের QR ও স্ক্যানার</span>
+              </button>
               {isAdmin && (
                 <button
                   type="button"
@@ -1385,6 +1448,8 @@ function StorefrontApp() {
         initialTab={managerTab}
         unreadCancelledCount={isAdmin ? cancelAlerts.length : 0}
         initialOrderFilter={orderInitialFilter}
+        onOpenQrCenter={(tab) => openQrModal(tab || 'shop')}
+        onPrintOrderReceipt={(order) => openQrModal('receipt', order)}
       />
 
       <AuthModal
@@ -1406,6 +1471,56 @@ function StorefrontApp() {
         open={studioOpen}
         onClose={() => setStudioOpen(false)}
         storeName={settings.storeName}
+      />
+
+      <QrStudioModal
+        open={qrOpen}
+        initialTab={qrTab}
+        initialOrder={qrOrder}
+        onClose={() => {
+          setQrOpen(false);
+          setQrOrder(null);
+        }}
+        settings={effectiveSettings}
+        products={displayedCatalog}
+        isAdmin={isAdmin}
+        onSelectScannedProduct={(product) => {
+          setScannedProduct(product);
+          showToast(`স্ক্যানকৃত পণ্য খোলা হয়েছে: ${product.name}`);
+        }}
+        onOpenOrderByRef={(ref) => {
+          setOrderInitialFilter(ref);
+          setEditingProduct(null);
+          setManagerTab('orders');
+          setManagerOpen(true);
+        }}
+        onToast={showToast}
+      />
+
+      <ProductDetailModal
+        product={scannedProduct}
+        open={Boolean(scannedProduct)}
+        selectedVariant={
+          scannedProduct
+            ? selectedVariants[scannedProduct.id] ||
+              scannedProduct.variants[0] ||
+              'Standard'
+            : 'Standard'
+        }
+        onSelectVariant={(id, variant) =>
+          setSelectedVariants((prev) => ({ ...prev, [id]: variant }))
+        }
+        onAddToCart={handleAddToCart}
+        onClose={() => setScannedProduct(null)}
+        isAdmin={isAdmin}
+        onEdit={(p) => {
+          setScannedProduct(null);
+          openEditProduct(p);
+        }}
+        onDelete={(p) => {
+          setScannedProduct(null);
+          void handleDeleteProduct(p);
+        }}
       />
 
       <OfflineIndicator />

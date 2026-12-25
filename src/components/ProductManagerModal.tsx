@@ -29,6 +29,7 @@ import {
   Package,
   Phone,
   Plus,
+  QrCode,
   Search,
   Send,
   Settings,
@@ -107,6 +108,8 @@ interface ProductManagerModalProps {
   initialTab?: ManagerTab;
   unreadCancelledCount?: number;
   initialOrderFilter?: string;
+  onOpenQrCenter?: (tab?: 'shop' | 'product' | 'receipt' | 'scanner') => void;
+  onPrintOrderReceipt?: (order: OrderRecord) => void;
 }
 
 const ORDER_STATUSES: OrderStatus[] = [
@@ -140,6 +143,8 @@ export function ProductManagerModal({
   initialTab = 'orders',
   unreadCancelledCount = 0,
   initialOrderFilter = '',
+  onOpenQrCenter,
+  onPrintOrderReceipt,
 }: ProductManagerModalProps) {
   const [activeTab, setActiveTab] = useState<ManagerTab>(
     isAdmin ? initialTab : 'orders'
@@ -1595,6 +1600,16 @@ export function ProductManagerModal({
                   <Settings className="w-4 h-4" />
                   <span>লোগো ও সেটিংস</span>
                 </button>
+                {onOpenQrCenter && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenQrCenter('shop')}
+                    className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 my-1 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <QrCode className="w-3.5 h-3.5" />
+                    <span>QR ও প্রিন্ট</span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -2526,6 +2541,16 @@ export function ProductManagerModal({
                                 <span className="tabular-nums">
                                   প্রেরক: {order.paymentSender}
                                 </span>
+                              )}
+                              {onPrintOrderReceipt && (
+                                <button
+                                  type="button"
+                                  onClick={() => onPrintOrderReceipt(order)}
+                                  className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                                >
+                                  <QrCode className="w-3 h-3" />
+                                  <span>QR ও TrxID প্রিন্ট</span>
+                                </button>
                               )}
                             </div>
 
